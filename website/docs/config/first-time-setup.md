@@ -24,7 +24,7 @@ Qdrant is **embedded** — TeaRAGs automatically downloads the Qdrant binary and
 **How it works:**
 - On first use, TeaRAGs downloads the Qdrant binary for your platform
 - Qdrant runs as a managed child process alongside TeaRAGs
-- Data is stored in `~/.tea-rags/qdrant/storage` by default
+- Data is stored in `~/.tea-rags/qdrant` by default
 - Override storage location with `QDRANT_EMBEDDED_STORAGE_PATH`
 
 **Autodetect behavior** (default, `QDRANT_URL` unset):

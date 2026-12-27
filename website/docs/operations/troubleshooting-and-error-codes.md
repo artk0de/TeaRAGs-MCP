@@ -43,7 +43,7 @@ sidebar_position: 3
 | ------------------------------ | --------------------------- | -------------------------------------------------------------------------- |
 | **Codebase not indexed**       | `INGEST_NOT_INDEXED`        | Run `index_codebase` before `search_code`                                  |
 | **Collection already exists**  | `INGEST_COLLECTION_EXISTS`  | Use `forceReindex=true` or delete the collection first                     |
-| **Snapshot not found**         | `INGEST_SNAPSHOT_MISSING`   | Ensure the snapshot file exists at `~/.tea-rags/snapshots/`                |
+| **Snapshot not found**         | `INGEST_SNAPSHOT_MISSING`   | Run `index_codebase` with `forceReindex: true` to rebuild the snapshot     |
 | **Snapshot corrupted**         | `INGEST_SNAPSHOT_CORRUPTED` | Delete old snapshot and re-index with `forceReindex=true`                  |
 | **Snapshot migration failed**  | `INGEST_MIGRATION_FAILED`   | Delete old snapshot and re-index                                           |
 | **File skipped (quarantined)** | `INGEST_FILE_*`/`OVERSIZED` | Set aside + auto-retried - see [Quarantine](/operations/quarantine)        |
@@ -378,7 +378,7 @@ a later run processes the remaining changes.
 All data is stored in `~/.tea-rags/`:
 
 - `snapshots/` -- file hash snapshots for incremental indexing
-- `git-cache/` -- git blame cache (L2 disk cache)
+- `git-blame/`, `git-discovery/`, `file-churn-discovery/`, `file-lifetime/` -- git history caches
 - `logs/` -- debug logs (when `DEBUG=1`)
 
 ### How do I enable MCP logging?

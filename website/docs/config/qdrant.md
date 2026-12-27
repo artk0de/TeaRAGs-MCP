@@ -74,7 +74,7 @@ The simplest option — no Docker, no manual setup. TeaRAGs downloads and manage
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `QDRANT_EMBEDDED_STORAGE_PATH` | Override storage location | `~/.tea-rags/qdrant/storage` |
+| `QDRANT_EMBEDDED_STORAGE_PATH` | Override storage location | `~/.tea-rags/qdrant` |
 
 Data persists between restarts. To reset, delete the storage directory:
 
@@ -302,7 +302,7 @@ start. Default false.
 |----------|-------------|---------|
 | `QDRANT_URL` | Connection mode: unset = autodetect, `embedded` = force embedded, `http://...` = external | Autodetect |
 | `QDRANT_API_KEY` | API key for Qdrant authentication | — |
-| `QDRANT_EMBEDDED_STORAGE_PATH` | Override embedded Qdrant storage location | `~/.tea-rags/qdrant/storage` |
+| `QDRANT_EMBEDDED_STORAGE_PATH` | Override embedded Qdrant storage location | `~/.tea-rags/qdrant` |
 | `QDRANT_TURBO_QUANT` | Enable TurboQuant 8x dense quantization (rescored at search time, ~baseline recall) | `true` |
 | `QDRANT_MAX_RESIDENT_MEMORY_PERCENT` | Strict-mode OOM guard: reject memory-consuming writes above N% resident RAM (1-100). Auto-reconciled on existing collections at startup, no reindex | unset |
 | `QDRANT_SEARCH_MAX_BATCHSIZE` | Strict-mode cap on batch-search query size | unset |

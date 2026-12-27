@@ -40,7 +40,7 @@ except the indexing lock:
 
 | Artifact          | Location                                              | Clone method                          |
 | ----------------- | ---------------------------------------------------- | ------------------------------------- |
-| Qdrant vectors    | `qdrant/storage/collections/<col>_vN/`               | snapshot → recover (online, safe)     |
+| Qdrant vectors    | `qdrant/collections/<col>_vN/`                       | snapshot → recover (online, safe)     |
 | Codegraph         | `codegraph/<col>.duckdb`                              | file copy (after daemon checkpoint)   |
 | File-hash snapshot| `snapshots/<col>/` (sharded)                         | copy shards + rewrite `codebasePath`  |
 | Stats cache       | `snapshots/<col>.stats.json`                         | file copy                             |

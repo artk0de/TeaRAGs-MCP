@@ -11,25 +11,40 @@ The default path is **tree-sitter + per-language hooks**. Markdown uses **remark
 
 ## Chunker Selection
 
-The chunker is picked per file, based on the file extension → `LANGUAGE_MAP` → `LANGUAGE_DEFINITIONS`; `TreeSitterChunker#supportsLanguage` answers from the language registry:
+The chunker is picked per file: the extension maps to a language through `LANGUAGE_MAP`, and the language registry (`LanguageFactory`) supplies that language's provider. `TreeSitterChunker#supportsLanguage` answers from the same registry:
 
 | Chunker | When used | Granularity |
 |---------|-----------|-------------|
-| `TreeSitterChunker` | Language has entry in `LANGUAGE_DEFINITIONS` with `chunkableTypes` | AST-aware — functions, classes, methods |
-| `MarkdownChunker` | `isDocumentation: true` + `skipTreeSitter: true` (remark-based) | Heading hierarchy |
+| `TreeSitterChunker` | Language has a provider whose `chunkerHooks` declare `chunkableTypes` | AST-aware — functions, classes, methods |
+| Section splitter | Provider sets `isDocumentation` and a `sectionSplitter` (YAML) | Sections the splitter returns |
+| `MarkdownChunker` | Provider sets `isDocumentation` without a splitter (remark-based) | Heading hierarchy |
 | `RecipeChunker` | Markdown of a sub-collection declared with `type: recipes`, instead of `MarkdownChunker` | One chunk per file |
 | `CharacterChunker` | Fallback for everything else | Fixed character windows |
 
-Source: `src/core/domains/ingest/pipeline/chunker/language-config/config.ts` (`LANGUAGE_DEFINITIONS`, `LANGUAGE_MAP`).
+Source: `LANGUAGE_MAP` in `src/core/domains/ingest/pipeline/chunker/language-config/config.ts`, the registry in `src/core/domains/language/provider-sources.ts`.
 
-## The `LanguageDefinition` Contract
+## The Language Provider Contract
+
+Every language is a `LanguageProvider` (`src/core/contracts/types/language.ts`) under `src/core/domains/language/<lang>/`. The chunker reads two of its parts; the call graph uses the optional `walker` and `resolver`.
 
 ```ts
-interface LanguageDefinition {
+interface LanguageKernel {
   /** Lazy-load the tree-sitter grammar module */
   loadModule: () => Promise<TreeSitterLanguageModule | null>;
+  /** npm package the grammar comes from; checked before the provider is used */
+  grammarPackage?: string;
   /** Extract the language object from the module (some grammars are nested) */
-  extractLanguage?: (mod: TreeSitterLanguageModule) => unknown;
+  extractLanguage?: (mod: TreeSitterLanguageModule, extension?: string) => unknown;
+  /** Intermediate scope containers (e.g. Ruby `module A; module B`) and the separator that joins their names into a leaf's `parentSymbolId` */
+  scopeContainerTypes?: string[];
+  scopeSeparator?: string;
+  /** Suffix same-named overloads with `~N` */
+  disambiguateOverloads?: boolean;
+  /** Decides `Class#method` versus `Class.method` */
+  isInstanceMethod: (node: AstNode) => boolean;
+}
+
+interface LanguageChunkerHooks {
   /** AST node types that should become chunks */
   chunkableTypes: string[];
   /** If a chunkable node exceeds maxChunkSize, recurse into these child types */
@@ -38,52 +53,57 @@ interface LanguageDefinition {
   alwaysExtractChildren?: boolean;
   /** Mark the language as documentation (filters out of "code" search) */
   isDocumentation?: boolean;
+  /** Section cutter of a documentation language that is not markdown */
+  sectionSplitter?: DocumentSectionSplitter;
   /** Per-language chunking hooks — composable logic attached to AST walk */
   hooks?: ChunkingHook[];
   /** Custom name extraction for unusual nodes (e.g. RSpec `describe` call expressions) */
   nameExtractor?: (node: AstNode, code: string) => string | undefined;
-  /** Intermediate scope containers (e.g. Ruby `module A; module B`) and the separator that joins their names into a leaf's `parentSymbolId` */
-  scopeContainerTypes?: string[];
-  scopeSeparator?: string;
+  /** Child types exempt from the 50-character minimum (signature-only declarations) */
+  keepShortChildChunkTypes?: string[];
   // …plus optional per-language shaping hooks (chunk classifier, import-specifier reader, container header, leading-comment rows)
 }
 ```
 
-Languages with richer chunking, walker and resolver logic are native providers under `src/core/domains/language/<lang>/`; their `chunking/` folder supplies the hooks the chunker uses for that language. Shipping languages (excerpt): TypeScript, JavaScript, Python, Go, Rust, Java, Ruby, Bash, Swift, Objective-C, PHP, Kotlin, Markdown. Plus `LANGUAGE_MAP` extension-to-language bindings for ~30 extensions total.
+A language with its own chunking logic keeps it in the provider's `chunking/` folder. Shipping languages: TypeScript, JavaScript, Python, Go, Rust, Java, Ruby, Bash, Swift, Objective-C, PHP, Kotlin, Markdown, YAML. `LANGUAGE_MAP` also binds extensions of languages without a provider; their files go through the character chunker.
+
+`LANGUAGE_DEFINITIONS` in `language-config/config.ts` is a second table: its rows decide which languages count as code or documentation for statistics and filters. The chunker does not read it.
 
 ## Adding a New Language
 
-Minimum viable entry — add Haskell:
+Minimum viable provider, chunks only, no call graph — add Haskell:
 
 ```ts
-// src/core/domains/ingest/pipeline/chunker/language-config/config.ts
+// src/core/domains/language/haskell/index.ts
 
-export const LANGUAGE_DEFINITIONS: Record<string, LanguageDefinition> = {
-  // ... existing entries ...
-  haskell: {
-    loadModule: async () =>
-      import("tree-sitter-haskell") as Promise<TreeSitterLanguageModule>,
-    extractLanguage: (mod) => mod.default ?? mod,
-    chunkableTypes: ["signature", "function", "data_type", "newtype", "class_declaration"],
-  },
+export const haskellKernel: LanguageKernel = {
+  loadModule: async () => import("tree-sitter-haskell"),
+  grammarPackage: "tree-sitter-haskell",
+  extractLanguage: (mod) => mod.default ?? mod,
+  isInstanceMethod: (node) => classifyMethod(node) === "instance",
 };
 
-// map .hs files to haskell
-export const LANGUAGE_MAP: Record<string, string> = {
-  // ... existing entries ...
-  ".hs": "haskell",
+const haskellChunkerHooks: LanguageChunkerHooks = {
+  chunkableTypes: ["signature", "function", "data_type", "newtype", "class_declaration"],
 };
+
+export class HaskellLanguage implements LanguageProvider {
+  readonly kernel = haskellKernel;
+  readonly chunkerHooks = haskellChunkerHooks;
+}
 ```
 
 Steps:
 
 1. `npm install tree-sitter-haskell` (or use an existing grammar)
-2. Add the `LANGUAGE_DEFINITIONS` entry — pick `chunkableTypes` by inspecting the grammar's node names (tree-sitter playground or `npx tree-sitter parse`)
-3. Add the extension mapping to `LANGUAGE_MAP`
-4. Add tests under `tests/core/domains/ingest/pipeline/chunker/` with fixture files
-5. Run `npm run build && npm test`
+2. Write the provider — pick `chunkableTypes` by inspecting the grammar's node names (tree-sitter playground or `npx tree-sitter parse`)
+3. Describe the language in `haskell/capability.ts` and list it in `nativeLanguageCapabilities` (`src/core/domains/language/capability/native.ts`)
+4. Register it in `src/core/domains/language/provider-sources.ts`: the name in `NATIVE_LANGUAGES`, the lazy import in `providerSources`
+5. In `language-config/config.ts`, add a `LANGUAGE_DEFINITIONS` row so the language counts as code, and map its extensions in `LANGUAGE_MAP` (`.hs` is already there)
+6. Add tests under `tests/core/domains/language/haskell/`
+7. Run `npm run build && npm test`
 
-That's it for the simplest case. The language inherits all default behaviour: chunks by node type, falls back to character chunking for content outside chunkable nodes.
+Without step 4 the files are still indexed, but by the character chunker. The language inherits all default behaviour: chunks by node type, falls back to character chunking for content outside chunkable nodes.
 
 ## When You Need More: Hooks
 
@@ -100,7 +120,7 @@ Order matters: comment-capture runs first, body-chunker second; the chunker appl
 
 ### Ruby hooks — the core four
 
-Located in `src/core/domains/language/ruby/chunking/` (which also carries the Rake and migration chunkers). The core four:
+Located in `src/core/domains/language/ruby/chunking/` (which also carries the Rake hooks and the migration chunker). The core four:
 
 - `comment-capture.ts` — same role as TypeScript's
 - `class-body-chunker.ts` — handles class bodies that aren't pure method definitions (Rails DSL: `belongs_to`, `validates`, `has_many`)
@@ -117,7 +137,7 @@ interface ChunkingHook {
   process: (ctx: HookContext) => void;
   /** Filter candidate nodes during chunkable/child node discovery */
   filterNode?: (
-    node: Parser.SyntaxNode,
+    node: AstNode,
     code: string,
     filePath: string,
   ) => boolean | undefined;
@@ -126,10 +146,10 @@ interface ChunkingHook {
 
 Two extension points:
 
-- **`process(ctx)`** — mutates the hook context: append chunks, mark row ranges, adjust metadata. Runs once per file after AST walk.
+- **`process(ctx)`** — mutates the hook context: append body chunks, mark row ranges, adjust metadata. Runs once per container node (a class, a module) whose children are extracted. The chain stops at the first hook that fills `ctx.bodyChunks`.
 - **`filterNode(node, code, filePath)`** — called per candidate node during AST traversal. Return `true` to include, `false` to exclude, `undefined` to defer.
 
-Keep hooks **narrow and named** (`rspec-filter`, not `rubyExtras`). One hook, one concern. Compose via the `hooks: ChunkingHook[]` array in the language definition.
+Keep hooks **narrow and named** (`rspec-filter`, not `rubyExtras`). One hook, one concern. Compose via the `hooks: ChunkingHook[]` array in the provider's `chunkerHooks`.
 
 ## Adding a Hook to an Existing Language
 
@@ -137,15 +157,15 @@ Say Python codebases need pytest fixture chunks elevated:
 
 1. Create `src/core/domains/language/python/chunking/pytest-fixtures.ts` implementing `ChunkingHook`
 2. Barrel-export from `src/core/domains/language/python/chunking/index.ts` as `pythonHooks: ChunkingHook[]` (Ruby's `rubyHooks` is the model)
-3. Wire the array into the language's `LanguageChunkerHooks` (`chunkerHooks` on the provider in `src/core/domains/language/python/index.ts`) — today Python uses generic chunking, so this adds its first hook. Sketched as a language-definition entry:
+3. Wire the array into the language's `LanguageChunkerHooks` in `src/core/domains/language/python/index.ts` — today Python uses generic chunking, so this adds its first hook:
 
 ```ts
-python: {
-  loadModule: async () => import("tree-sitter-python") as Promise<TreeSitterLanguageModule>,
-  extractLanguage: (mod) => mod.default ?? mod,
+const pythonChunkerHooks: LanguageChunkerHooks = {
   chunkableTypes: ["function_definition", "class_definition", "decorated_definition"],
+  childChunkTypes: ["function_definition", "decorated_definition"],
+  alwaysExtractChildren: true,
   hooks: pythonHooks, // ← new
-},
+};
 ```
 
 Hooks should be **additive**. If your hook breaks existing chunking for a common pattern, rethink — there's likely a narrower extension point.
@@ -160,7 +180,7 @@ If you need a non-AST chunker — e.g. a document format or a DSL with a dedicat
 So a new document format is a section splitter on its language provider:
 
 ```ts
-// src/core/domains/language/myformat/section-splitter.ts
+// src/core/domains/language/myformat/chunking/section-splitter.ts
 export const myFormatSectionSplitter: DocumentSectionSplitter = {
   split(code, { maxChunkSize }) {
     const sections = myParser(code); // never throw: cut an unparseable file into windows
@@ -174,7 +194,7 @@ export const myFormatSectionSplitter: DocumentSectionSplitter = {
 };
 ```
 
-Register the language in `LANGUAGE_DEFINITIONS` with `isDocumentation: true` and `skipTreeSitter: true` (Markdown is registered this way), and set `isDocumentation` + `sectionSplitter` on its `chunkerHooks`. A whole new top-level chunker implements `CodeChunker` (`src/core/domains/ingest/pipeline/chunker/base.ts`: `chunk(code, filePath, language)`, `supportsLanguage`, `getStrategyName`); `CharacterChunker` is the smallest implementation.
+Set `isDocumentation` + `sectionSplitter` on the provider's `chunkerHooks`, let its kernel's `loadModule` resolve to `null`, and register the provider as in [Adding a New Language](#adding-a-new-language). A whole new top-level chunker implements `CodeChunker` (`src/core/domains/ingest/pipeline/chunker/base.ts`: `chunk(code, filePath, language)`, `supportsLanguage`, `getStrategyName`); `CharacterChunker` is the smallest implementation.
 
 ## Naming Conventions
 
@@ -192,7 +212,7 @@ Chunker tests use vitest. Mock tree-sitter in tests that don't exercise real par
 Place tests next to existing patterns:
 
 - Unit tests per hook: `tests/core/domains/language/{language}/chunking/`
-- Integration tests with fixture files: `tests/core/domains/ingest/pipeline/chunker/{language}.test.ts`
+- Engine behaviour across languages: `tests/core/domains/ingest/pipeline/chunker/`, one file per behaviour (`module-remainder.test.ts`, `oversized-symbol-split.test.ts`)
 
 See `tests/vitest.setup.ts` for required env vars (`MAX_TOTAL_CHUNKS`, `CHUNKER_POOL_SIZE`).
 
@@ -202,7 +222,7 @@ Every chunk must carry:
 
 - Non-empty `content`
 - Valid `startLine` / `endLine` (inclusive, matching what's inside `content`)
-- Metadata from `LanguageDefinition` propagated through (language, chunkType, symbolId if nameable)
+- Metadata propagated through (language, chunkType, symbolId if nameable)
 
 [`StaticPayloadBuilder`](/architecture/data-model#base--always-present) consumes these to build the base payload. Breaking the contract at chunking time means broken payloads, broken searches, broken git enrichment.
 
@@ -210,11 +230,12 @@ Every chunk must carry:
 
 | Concern | Source |
 |---------|--------|
-| Language definitions (registry) | `src/core/domains/ingest/pipeline/chunker/language-config/config.ts` |
+| Language registry | `src/core/domains/language/provider-sources.ts` |
+| Extension map, code/documentation table | `src/core/domains/ingest/pipeline/chunker/language-config/config.ts` |
 | Tree-sitter chunker (default) | `src/core/domains/ingest/pipeline/chunker/tree-sitter.ts` |
 | Markdown chunker (remark-based) | `src/core/domains/ingest/pipeline/chunker/markdown-chunker.ts` |
 | Character chunker (fallback) | `src/core/domains/ingest/pipeline/chunker/character.ts` |
-| Hook interface | `src/core/domains/ingest/pipeline/chunker/hooks/types.ts` |
+| Hook interface | `src/core/contracts/types/chunker.ts` (`ChunkingHook`, `HookContext`) |
 | TypeScript hooks | `src/core/domains/language/typescript/chunking/` |
 | Ruby hooks | `src/core/domains/language/ruby/chunking/` |
 

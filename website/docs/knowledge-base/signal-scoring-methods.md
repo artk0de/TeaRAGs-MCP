@@ -105,7 +105,7 @@ But this treats every signal as equally important. For a "tech debt" analysis, y
 
 ### With Weighted Scoring
 
-**Weighted scoring** lets each analysis preset prioritize different signals. A tech debt preset might give similarity only 20% influence, while churn and age get 15% each:
+**Weighted scoring** lets each analysis preset prioritize different signals. The tech debt preset gives similarity only 15% influence, while chunk churn gets 30%:
 
 $$
 \text{score} = \frac{\sum_{i}\; w_i \times s_i}{\sum_{i}\; |w_i|}
@@ -117,24 +117,24 @@ where $w_i$ is the weight and $s_i$ is the signal value.
 
 | Signal | Weight ($w$) | Value ($s$) | Contribution ($w \times s$) |
 |--------|:-:|:-:|:-:|
-| similarity | 0.20 | 0.85 | 0.170 |
+| similarity | 0.15 | 0.80 | 0.120 |
 | age | 0.15 | 0.70 | 0.105 |
-| churn | 0.15 | 0.60 | 0.090 |
-| bugFix | 0.15 | 0.40 | 0.060 |
-| volatility | 0.10 | 0.30 | 0.030 |
-| knowledgeSilo | 0.10 | 1.00 | 0.100 |
-| density | 0.10 | 0.25 | 0.025 |
+| chunkChurn | 0.30 | 0.60 | 0.180 |
+| burstActivity | 0.20 | 0.25 | 0.050 |
+| bugFix | 0.05 | 0.40 | 0.020 |
+| chunkRelativeChurn | 0.05 | 0.30 | 0.015 |
+| relativeChurnNorm | 0.05 | 0.20 | 0.010 |
 | blockPenalty | −0.05 | 0.00 | 0.000 |
 
 $$
-\text{score} = \frac{0.170 + 0.105 + 0.090 + 0.060 + 0.030 + 0.100 + 0.025 + 0.000}{0.20 + 0.15 + 0.15 + 0.15 + 0.10 + 0.10 + 0.10 + 0.05} = \frac{0.580}{1.00} = 0.58
+\text{score} = \frac{0.120 + 0.105 + 0.180 + 0.050 + 0.020 + 0.015 + 0.010 + 0.000}{0.15 + 0.15 + 0.30 + 0.20 + 0.05 + 0.05 + 0.05 + 0.05} = \frac{0.500}{1.00} = 0.50
 $$
 
-The weight sum is 1.0, so the division keeps the score in range. If weights don't sum to 1.0, the formula still normalizes correctly — it's the **ratios** between weights that matter, not their absolute values.
+These are the weights used without the call graph; with it, the preset lowers them slightly to make room for `fanIn`. The weight sum is 1.0, so the division keeps the score in range. If weights don't sum to 1.0, the formula still normalizes correctly — it's the **ratios** between weights that matter, not their absolute values.
 
 ### Negative Weights
 
-The `blockPenalty` signal uses a **negative weight** (−0.05). This means: when this signal is high, the score goes *down*. It's used to suppress low-quality code chunks that lack reliable git data.
+The `blockPenalty` signal uses a **negative weight** (−0.05). This means: when this signal is high, the score goes *down*. It applies only to `block` chunks — leftover code that is not a named function or class — and is strongest when the block has little git data of its own.
 
 ---
 
@@ -154,12 +154,12 @@ Consider a search for bug-prone code. Three files come back:
 
 ### With Dampening
 
-**Confidence dampening** reduces a signal's strength when the underlying data is too sparse to be reliable. After dampening (threshold = 8):
+**Confidence dampening** reduces a signal's strength when the underlying data is too sparse to be reliable. After dampening (threshold = 10):
 
 | File | Bug fix rate | Commits | Dampening $(n/k)^2$ | Dampened score |
 |------|:-:|:-:|:-:|:-:|
 | auth.ts | 0.40 | 50 | 1.00 | **0.40** |
-| utils.ts | 0.50 | 2 | 0.063 | **0.031** |
+| utils.ts | 0.50 | 2 | 0.04 | **0.02** |
 | config.ts | 0.30 | 100 | 1.00 | **0.30** |
 
 Now `auth.ts` correctly ranks first. `utils.ts` is suppressed to near-zero because 2 commits provide almost no statistical confidence.
@@ -173,7 +173,7 @@ $$
 \end{cases}
 $$
 
-where $n$ is the commit count and $k$ is the **confidence threshold**.
+where $n$ is the commit count and $k$ is the **confidence threshold**. File and chunk values are dampened separately, each by its own commit count.
 
 The final signal value is multiplied by this dampening factor:
 
@@ -187,34 +187,36 @@ The exponent of 2 (squaring) makes dampening **aggressive for low commit counts*
 
 | Commits ($n$) | Threshold ($k$) | $n/k$ | $(n/k)^2$ | Effect |
 |:-:|:-:|:-:|:-:|---|
-| 1 | 8 | 0.125 | **0.016** | Signal almost eliminated |
-| 2 | 8 | 0.250 | **0.063** | ~6% of full strength |
-| 4 | 8 | 0.500 | **0.250** | Quarter strength |
-| 6 | 8 | 0.750 | **0.563** | Half strength |
-| 8 | 8 | 1.000 | **1.000** | Full strength |
-| 20 | 8 | 2.500 | **1.000** | Full strength (clamped) |
+| 1 | 10 | 0.1 | **0.01** | Signal almost eliminated |
+| 2 | 10 | 0.2 | **0.04** | 4% of full strength |
+| 5 | 10 | 0.5 | **0.25** | Quarter strength |
+| 7 | 10 | 0.7 | **0.49** | Half strength |
+| 10 | 10 | 1.0 | **1.00** | Full strength |
+| 20 | 10 | 2.0 | **1.00** | Full strength (clamped) |
 
-A linear formula ($n/k$) would give 50% strength at 4 commits — too generous for such sparse data. The quadratic curve is stricter, reaching 50% only around 6 commits.
+A linear formula ($n/k$) would give 50% strength at 5 commits — too generous for such sparse data. The quadratic curve is stricter, reaching 50% only around 7 commits.
 
 ### Where Does the Threshold Come From?
 
-The threshold $k$ is the larger of two numbers: a **collection-wide statistic** and a **declared floor**. After indexing a codebase, TeaRAGs computes the 25th percentile (p25) of commit counts across all indexed chunks; each confidence-aware signal separately declares a static threshold in its descriptor. Whichever is larger becomes $k$.
+Most dampened signals use a fixed threshold: 8 for `volatility`, 5 for `ownership`, `density` and the rest (see the appendix).
+
+`bugFix` adapts to the codebase. Its threshold $k$ is the larger of two numbers: a **collection-wide statistic** and a **declared floor** of 10. After indexing a codebase, TeaRAGs computes the 25th percentile (p25) of commit counts, over files for the file value and over chunks for the chunk value. Whichever is larger, p25 or the floor, becomes $k$.
 
 **Why p25?** It represents the boundary of "low data" — code below this threshold has fewer commits than 75% of the codebase, so its statistical signals are unreliable.
 
 **Why a floor on top of it?** Commit counts are whole numbers, so on a young or very wide repository p25 lands on 1. Dampening is capped at 1 as soon as $n$ reaches $k$, which means a threshold of 1 leaves every file with a single commit completely undampened — the mechanism switches itself off exactly where small samples are most common. The declared floor keeps it working on those collections, and the percentile takes over as soon as the codebase's own distribution is richer.
 
-If collection stats are not yet computed (e.g., first search after indexing), the declared floor is used on its own; a signal that declares none falls back to a hardcoded safe default.
+If collection stats are not yet computed, the declared floor is used on its own.
 
 ### Example
 
-Given collection p25 = 8 commits:
+Given collection p25 = 8 commits, below the floor, so $k$ = 10:
 
 | File | Bug Fix Rate | Commits | Dampening | Dampened Score |
 |------|:-:|:-:|:-:|:-:|
 | auth.ts | 40% → 0.40 | 50 | 1.00 | **0.40** |
-| utils.ts | 50% → 0.50 | 2 | 0.063 | **0.031** |
-| config.ts | 30% → 0.30 | 6 | 0.563 | **0.169** |
+| utils.ts | 50% → 0.50 | 2 | 0.04 | **0.02** |
+| config.ts | 30% → 0.30 | 6 | 0.36 | **0.108** |
 
 Despite having the highest raw bug fix rate (50%), `utils.ts` scores lowest after dampening — because 2 commits provide almost no statistical confidence.
 
@@ -273,7 +275,7 @@ Without the maturity factor, a chunk with 1 commit in a file with 2 commits woul
 
 ### When Chunk Data Is Missing
 
-If a chunk has no git-specific data (e.g., the chunk was never individually tracked), $\alpha = 0$ and the formula falls back to pure file-level values. This is the safe default — file data is always available.
+If a chunk has no git-specific data (e.g., the chunk was never individually tracked), $\alpha = 0$ and the formula falls back to pure file-level values. Presets that rank at file level, such as `ownership` or `bugHunt`, also set $\alpha = 0$.
 
 ---
 
@@ -337,13 +339,13 @@ p95 gives the best **discrimination** — almost all values get a unique positio
 
 The floor prevents pathological cases:
 
-- **Tiny batch** (3 results): p95 is unreliable — the floor keeps the bound sensible
+- **Tiny batch** (20 results or fewer): p95 is simply the largest value — the floor keeps the bound sensible
 - **Homogeneous batch** (all values similar): p95 would be very small, making normalization hypersensitive to noise
 - **All zeros**: the batch has no p95, and the floor prevents division by zero
 
 ### Example
 
-A search returns 10 results with `ageDays` values:
+A search returns 10 results with `ageDays` values, and the collection floor is lower than the batch p95:
 
 ```
 [5, 10, 20, 35, 50, 80, 120, 200, 300, 500]
@@ -352,7 +354,7 @@ A search returns 10 results with `ageDays` values:
 | Method | Bound | normalize(200, bound) | normalize(50, bound) |
 |--------|:-:|:-:|:-:|
 | Fixed default (365) | 365 | 0.55 | 0.14 |
-| p95 of batch (460) | 460 | 0.43 | 0.11 |
+| p95 of batch (500) | 500 | 0.40 | 0.10 |
 | Mean (132) | 132 | 1.00 ← clamped | 0.38 |
 | Median (65) | 65 | 1.00 ← clamped | 0.77 |
 
@@ -428,5 +430,5 @@ Not every signal uses every method. The table below shows which methods apply to
 - **Adaptive Bound** column shows the `defaultBound`, the floor used while the collection has no stats; with stats, the floor is the collection p95
 - **blendSignal** = full alpha-blending of the normalized chunk + file values
 - **× alpha** = signal value multiplied directly by alpha (chunk-only signals)
-- **1 − alpha** = inverse alpha (penalty for low-quality chunks)
+- **1 − alpha** = inverse alpha, for `block` chunks only (0 for every other chunk type)
 - **Dampening Fallback** = the threshold $k$ used when the signal has no adaptive one. For `bugFix`, 10 is also the minimum: $k$ rises above it when the collection's own commit distribution is higher

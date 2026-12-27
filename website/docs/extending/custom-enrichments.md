@@ -11,7 +11,7 @@ For the query side — how enrichment signals turn into rerank weights and filte
 
 ## What an Enrichment Provider Does
 
-Each provider owns a **namespace** in the Qdrant payload (e.g. `git.*`, `static.*`, future `coverage.*`). It contributes:
+Each provider owns a **namespace** in the Qdrant payload (e.g. `git.*`, `codegraph.symbols.*`, future `coverage.*`). The static trajectory is the exception: it has no enrichment provider, and its keys are flat (`language`, `methodLines`). A provider contributes:
 
 - **Raw signals** — fields stored in the payload (`git.file.commitCount`, etc.)
 - **Derived signals** — normalized 0–1 values computed from raw signals at rerank time (`recency`, `ownership`)
@@ -48,7 +48,7 @@ interface EnrichmentProvider {
   /** Optional per-file transform applied at write time. */
   readonly fileSignalTransform?: FileSignalTransform;
   /** File-level signal enrichment (prefetch at T=0, or backfill for specific paths) */
-  buildFileSignals: (root: string, options?: { paths?: string[] }) =>
+  buildFileSignals: (root: string, options?: FileSignalOptions) =>
     Promise<Map<string, FileSignalOverlay>>;
   /** Chunk-level signal enrichment (streaming per batch, or one deferred pass) */
   buildChunkSignals: (
@@ -77,6 +77,7 @@ Say you want to add test coverage as a signal (`coverage.file.linePct`, `coverag
 export const coveragePayloadSignals: PayloadSignalDescriptor[] = [
   {
     key: "coverage.file.linePct",
+    treeDependence: "tree-content",
     type: "number",
     description: "Line coverage for this file (0-100)",
     stats: { labels: { p25: "poor", p50: "fair", p75: "good", p95: "excellent" } },
@@ -84,11 +85,13 @@ export const coveragePayloadSignals: PayloadSignalDescriptor[] = [
   },
   {
     key: "coverage.file.branchPct",
+    treeDependence: "tree-content",
     type: "number",
     description: "Branch coverage for this file (0-100)",
   },
   {
     key: "coverage.chunk.linePct",
+    treeDependence: "tree-content",
     type: "number",
     description: "Line coverage for this specific chunk (0-100)",
     stats: { labels: { p50: "fair", p75: "good" } },
@@ -97,6 +100,8 @@ export const coveragePayloadSignals: PayloadSignalDescriptor[] = [
 ```
 
 The `stats.labels` entries are what powers human-readable overlays in ranking results ("poor"/"good" based on codebase distribution).
+
+`treeDependence` is required. It says what the value depends on beyond the indexed commit, and so how a search in a working tree with uncommitted edits treats it: `"history-only"`, `"line-count"`, `"tree-content"` or `"tree-graph"`.
 
 ### 3. Declare derived signals
 
@@ -110,8 +115,10 @@ export class CoverageSignal implements DerivedSignalDescriptor {
   readonly defaultBound = 100;
 
   extract(raw: Record<string, unknown>, ctx?: ExtractContext): number {
-    const line = fileNum(raw, "linePct") / 100;
-    const branch = fileNum(raw, "branchPct") / 100;
+    // The payload is nested: { coverage: { file: { linePct, branchPct } } }
+    const { file } = (raw.coverage ?? {}) as { file?: { linePct?: number; branchPct?: number } };
+    const line = (file?.linePct ?? 0) / 100;
+    const branch = (file?.branchPct ?? 0) / 100;
     return Math.min(line, branch); // "min" = honest reading of "both must be high"
   }
 }
@@ -126,21 +133,27 @@ One signal = one file in `derived-signals/`. Barrel-export from `derived-signals
 ```ts
 export const coverageFilters: FilterDescriptor[] = [
   {
-    name: "minLineCoverage",
+    param: "minLineCoverage",
     description: "Minimum line coverage percentage (0-100)",
     type: "number",
-    toQdrant: (val) => ({ key: "coverage.file.linePct", range: { gte: val } }),
+    toCondition: (value) => ({
+      must: [{ key: "coverage.file.linePct", range: { gte: value as number } }],
+    }),
   },
   {
-    name: "maxBranchCoverage",
+    param: "maxBranchCoverage",
     description: "Maximum branch coverage percentage",
     type: "number",
-    toQdrant: (val) => ({ key: "coverage.file.branchPct", range: { lte: val } }),
+    toCondition: (value) => ({
+      must: [{ key: "coverage.file.branchPct", range: { lte: value as number } }],
+    }),
   },
 ];
 ```
 
-Filters automatically become MCP tool parameters via [`SchemaBuilder`](/architecture/overview) — no manual schema wiring needed.
+`toCondition` returns `{ must?, must_not? }`. It also receives the search `level` (`"file"` or `"chunk"`) as its second argument, for filters that exist at both levels.
+
+The descriptor builds the Qdrant condition, but the MCP parameter is declared separately: add the param to `typedFilterCatalog` in `src/core/api/tools/schemas.ts` and to `TypedFilterParams` in `src/core/api/public/dto/explore.ts`. The schema then exposes it only while a registered trajectory owns that filter.
 
 ### 5. Declare presets
 
@@ -158,8 +171,9 @@ export class UntestedPreset implements RerankPreset {
     bugFix: 0.2,
   };
   readonly overlayMask = {
-    derived: ["coverage", "churn", "bugFix"],
-    raw: { file: ["coverage.file.linePct", "coverage.file.branchPct"] },
+    // raw signal names only — derived signals never appear in the overlay
+    file: ["coverage.file.linePct", "coverage.file.branchPct"],
+    chunk: ["coverage.chunk.linePct"],
   };
 }
 ```
@@ -184,14 +198,15 @@ export class CoverageEnrichmentProvider implements EnrichmentProvider {
     return this.config.coverageRoot ?? absolutePath;
   }
 
-  async buildFileSignals(root: string, options?: { paths?: string[] }) {
+  async buildFileSignals(root: string, options?: FileSignalOptions) {
     const report = await readCoverageReport(root); // your external system
     const result = new Map<string, FileSignalOverlay>();
     for (const file of report.files) {
       if (options?.paths && !options.paths.includes(file.path)) continue;
       result.set(file.path, {
-        "coverage.file.linePct": file.lineCoverage,
-        "coverage.file.branchPct": file.branchCoverage,
+        // bare inner keys: the writer nests them under coverage.file
+        linePct: file.lineCoverage,
+        branchPct: file.branchCoverage,
       });
     }
     return result;
@@ -209,13 +224,14 @@ export class CoverageEnrichmentProvider implements EnrichmentProvider {
 
 ### 7. Register the provider
 
-Providers are registered through their trajectory, which is what exposes both the query side (signals, filters, presets) and the ingest side (the enrichment provider) to the rest of the system. Add one line where the registry is composed in `src/core/api/internal/composition.ts`:
+Providers are registered through their trajectory, which is what exposes both the query side (signals, filters, presets) and the ingest side (the enrichment provider) to the rest of the system. A trajectory is a small class implementing `Trajectory` (`src/core/contracts/types/trajectory.ts`): `key`, `name`, `description`, `payloadSignals`, `derivedSignals`, `filters`, `presets`, and the provider as `enrichment`; `GitTrajectory` (`src/core/domains/trajectory/git.ts`) is the model. Then add one line where the registry is composed, in `createComposition` (`src/core/api/internal/composition.ts`):
 
 ```ts
 const registry = new TrajectoryRegistry();
 registry.register(new StaticTrajectory());
 registry.register(new GitTrajectory(/* … */));
 registry.register(new CoverageTrajectory(coverageConfig)); // ← new line
+// codegraph trajectories follow, when codegraph is enabled
 ```
 
 `TrajectoryRegistry` aggregates every registered trajectory's payload signals, derived signals, filters and presets, and hands the enrichment providers to the coordinator. `EnrichmentCoordinator` then drives each provider uniformly — no per-provider wiring.
@@ -246,7 +262,7 @@ Following these keeps your provider consistent with the existing error messages,
 Unit tests go under `tests/core/domains/trajectory/coverage/`:
 
 - Derived signal tests — no mocks needed, pass plain objects to `extract()`
-- Filter tests — verify `toQdrant` produces correct conditions
+- Filter tests — verify `toCondition` produces correct conditions
 - Preset tests — direct instantiation, verify weights + overlayMask
 - Provider tests — mock the external system (fs, HTTP), verify `buildFileSignals` / `buildChunkSignals` outputs
 

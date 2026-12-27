@@ -158,6 +158,6 @@ Signals that are **orthogonal** and combine well:
 
 2. **Git metadata required:** Presets built on git signals need git enrichment (`TRAJECTORY_GIT_ENABLED`, on by default). Structural presets such as `decomposition` and call-graph presets such as `hotMethod` do not.
 
-3. **Chunk-level data is partial:** Chunk-level metrics (chunkCommitCount, chunkBugFixRate, etc.) are only available for files with multiple chunks and recent commits within the `TRAJECTORY_GIT_CHUNK_MAX_AGE_MONTHS` window. Single-chunk files and old-only commits fall back to file-level metrics.
+3. **Chunk-level data is partial:** Chunk-level metrics (chunkCommitCount, chunkBugFixRate, etc.) cover only commits within the `TRAJECTORY_GIT_CHUNK_MAX_AGE_MONTHS` window. A chunk with no commit in that window falls back to file-level metrics, and so do documentation and files longer than `TRAJECTORY_GIT_CHUNK_MAX_FILE_LINES`.
 
 4. **`imports` is not blast radius:** it counts what a file imports. For dependents use `fanIn`, `transitiveImpact` or the `blastRadius` preset. All three need codegraph, which is on by default.

@@ -405,7 +405,7 @@ what was not checked.
 Before the first edit in a folder the agent has to look the project rules up. If
 it did not, the edit is denied once with the call to make, and the repeated edit
 passes. Projects without a recipes collection never see it. Details:
-[how the hook behaves](/usage/advanced/recipes#the-hook).
+[how the hook behaves](/usage/advanced/recipes#the-tea-rags-recipes-plugin).
 
 ### Installation
 

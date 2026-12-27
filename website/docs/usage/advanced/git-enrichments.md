@@ -343,7 +343,7 @@ Available weight keys for custom reranking:
 | `TRAJECTORY_GIT_ENABLED`           | `"true"`  | Enable git enrichment during indexing. Set to `"false"` to disable for performance. Silently skipped on non-git directories. (legacy: `CODE_ENABLE_GIT_METADATA`) |
 | `TRAJECTORY_GIT_LOG_MAX_AGE_MONTHS`| `12`      | Time window for file-level git analysis (months). `0` = no age limit (safety depth still applies). (legacy: `GIT_LOG_MAX_AGE_MONTHS`) |
 | `TRAJECTORY_GIT_LOG_TIMEOUT_MS`    | `30000`   | Timeout for isomorphic-git; falls back to native CLI on expiry (legacy: `GIT_LOG_TIMEOUT_MS`)                                  |
-| `TRAJECTORY_GIT_CHUNK_CONCURRENCY` | `8`       | Chunk-level enrichment concurrency (legacy: `GIT_CHUNK_CONCURRENCY`)                                                           |
+| `TRAJECTORY_GIT_CHUNK_CONCURRENCY` | `10`      | Chunk-level enrichment concurrency (legacy: `GIT_CHUNK_CONCURRENCY`)                                                           |
 | `TRAJECTORY_GIT_CHUNK_MAX_AGE_MONTHS` | `12`   | Time window for chunk-level enrichment (legacy: `GIT_CHUNK_MAX_AGE_MONTHS`)                                                    |
 | `TRAJECTORY_GIT_CHUNK_MAX_FILE_LINES` | `5000` | Skip chunk enrichment for files larger than N lines (legacy: `GIT_CHUNK_MAX_FILE_LINES`)                                       |
 | `GIT_CHUNK_MAX_AGE_MONTHS` | `6`       | Time window for chunk-level churn analysis (months). `0` = no age limit.                           |

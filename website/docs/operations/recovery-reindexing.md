@@ -42,7 +42,7 @@ Symptom: indexing itself is stuck / corrupted marker
     NO  → index_codebase forceReindex=true
 
 Symptom: INGEST_SNAPSHOT_CORRUPTED
-  → rm ~/.tea-rags/snapshots/{collection}.json
+  → rm -r ~/.tea-rags/snapshots/{collection}/
   → index_codebase forceReindex=true
 
 Symptom: INFRA_QDRANT_UNAVAILABLE persistent
@@ -198,7 +198,7 @@ Drift never triggers a reindex on its own, so you pick when to pay the cost. Bre
 
 Snapshots live at `~/.tea-rags/snapshots/` (sharded for large repos). They store file-content hashes used for incremental diff. Safe operations:
 
-- **Delete a snapshot** — forces the next run to behave as full index (no incremental diff). Use after `INGEST_SNAPSHOT_CORRUPTED`.
+- **Delete a snapshot** — only together with a force reindex. An incremental run without its snapshot fails with `INGEST_SNAPSHOT_MISSING`, so run `index_codebase` with `forceReindex: true` next. Use after `INGEST_SNAPSHOT_CORRUPTED`.
 - **Move to new machine** — copy the matching snapshot alongside the Qdrant data to skip reindexing on the new host.
 
 Unsafe operations:
@@ -241,18 +241,21 @@ All TeaRAGs state lives under `~/.tea-rags/`:
 ```
 ~/.tea-rags/
 ├── qdrant/                    # Embedded Qdrant data (if used)
-│   ├── storage/               # Vector data
+│   ├── collections/           # Vector data
 │   ├── daemon.pid             # Current daemon PID
 │   ├── daemon.port            # HTTP port
 │   └── daemon.refs            # Active reference count
 ├── snapshots/                 # File-hash snapshots per collection
-│   └── {collection}.json
-├── git-cache/                 # L2 disk cache for git enrichment (HEAD-keyed)
+│   ├── {collection}/          # Sharded file hashes
+│   └── {collection}.stats.json # Percentile thresholds
+├── git-blame/, git-discovery/, file-churn-discovery/, file-lifetime/  # Git history caches
+├── codegraph/                 # Call-graph databases
+├── registry.json              # Project aliases and settings
 ├── onnx-calibration.json      # GPU batch-size calibration for ONNX
 └── logs/                      # DEBUG=1 logs
 ```
 
-**When in doubt**, deleting `~/.tea-rags/` and re-running `index_codebase` is always safe — you'll lose the index and start from scratch, but nothing in this directory is irrecoverable.
+**When in doubt**, deleting `~/.tea-rags/` and re-running `index_codebase` is always safe — you'll lose the index and the project aliases with their settings (`registry.json`), and start from scratch.
 
 ## Related
 

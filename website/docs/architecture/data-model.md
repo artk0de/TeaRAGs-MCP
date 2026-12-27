@@ -5,9 +5,9 @@ sidebar_position: 3
 
 # Data Model
 
-TeaRAGs stores everything in a single Qdrant collection per indexed codebase. Every indexed point is a **chunk** — a function, class, markdown section, or block — with a dense vector (and optionally a sparse vector for hybrid search) plus a rich payload of structural and git-derived signals.
+TeaRAGs stores an indexed codebase in one Qdrant collection, plus one more per [sub-collection](/config/project-config-dir) the project declares. Every indexed point is a **chunk** — a function, class, markdown section, or block — with a dense vector (and optionally a sparse vector for hybrid search) plus a rich payload of structural, git-derived and call-graph signals.
 
-This page is the authoritative field catalog. Source of truth: `src/core/domains/trajectory/static/payload-signals.ts` (base), `src/core/domains/trajectory/git/payload-signals.ts` (git), and `StaticPayloadBuilder#buildPayload()`.
+This page is the authoritative field catalog. Source of truth: `src/core/domains/trajectory/static/payload-signals.ts` (base), `src/core/domains/trajectory/git/payload-signals.ts` (git), `src/core/domains/trajectory/codegraph/symbols/payload-signals.ts` (codegraph), and `StaticPayloadBuilder#buildPayload()`.
 
 ## Collection Structure
 
@@ -20,7 +20,7 @@ Collection naming is derived from the codebase absolute path hash — see `src/c
 
 ## Chunk Payload
 
-Organized by namespace: base (structural), `git.file.*` (file-level git signals), `git.chunk.*` (chunk-level git signals).
+Organized by namespace: base (structural), `git.file.*` (file-level git signals), `git.chunk.*` (chunk-level git signals), `codegraph.symbols.file.*` and `codegraph.symbols.chunk.*` (call-graph signals).
 
 ### Base — Always Present
 
@@ -30,7 +30,8 @@ Written by `StaticPayloadBuilder` on every chunk:
 |-------|------|-------------|
 | `content` | string | The actual code or documentation text |
 | `contentSize` | number | Character count of `content` |
-| `relativePath` | string | Path relative to the codebase root |
+| `relativePath` | string | Path relative to the codebase root (text-indexed, for glob and substring filters) |
+| `relativePathExact` | string | Same value under a keyword index, for exact path-membership filters. Stripped from search responses |
 | `fileExtension` | string | Extension with dot (e.g. `".ts"`) |
 | `language` | string | Programming language (e.g. `"typescript"`, `"ruby"`, `"markdown"`) |
 | `codebasePath` | string | Absolute path of the codebase root (used for resolution) |
@@ -50,7 +51,7 @@ Written only when relevant — absent for chunks where they don't apply:
 | `parentSymbolId` | string | Methods inside a class | Parent class/module name |
 | `parentType` | string | Methods inside a class | Parent AST node type (`"class_declaration"`, etc.) |
 | `isDocumentation` | boolean | Markdown / doc chunks | `true` for doc sections |
-| `isTest` | boolean | Test files | `true` when file matches test naming for the language |
+| `isTest` | boolean | Test code | `true` when the file matches test naming for the language, or the chunk itself is a test inside a production file (Rust `#[cfg(test)]`, Vitest in-source). Absent, not `false`, otherwise |
 | `imports` | string[] | Code chunks with file-level imports | File-level imports inherited by every chunk of the file |
 | `headingPath` | `{depth, text}[]` | Doc chunks | Ancestor headings of the section that opened this chunk, that heading, then every sibling section merged into the chunk (used by `documentationRelevance` preset and the doc TOC) |
 | `navigation` | `{prevSymbolId?, nextSymbolId?}` | Chunks with adjacent symbols | Enables chunk-to-chunk navigation without re-reading the file |
@@ -59,7 +60,7 @@ Written only when relevant — absent for chunks where they don't apply:
 | `memberLineRanges` | `{start, end}[]` | Packed example chunks | Each member example's own line range, aligned with `memberSymbolIds` |
 | `scopeLineRanges` | `{start, end}[]` | `test_setup` chunks | The whole line span of each member scope. An example inherits every setup member whose span contains its start line — read at hydration, never filtered on |
 | `memberRowCounts` | number[] | `test_setup` and packed example chunks | Rows of `content` each member takes, so a single member can be cut out of the pack |
-| `methodLines` | number | Function chunks | Original method line count before chunk splitting (used by `decomposition` preset) |
+| `methodLines` | number | Function and test chunks | Original method line count before chunk splitting (used by `decomposition` preset) |
 | `methodDensity` | number | Chunks spanning more than one line | Characters per line, dampened for small chunks — a code density heuristic |
 | `memberCount` | number | One chunk per class/container | Distinct direct members (methods, nested classes) the container declares; the chunk elected to represent the container carries it |
 | `moduleLines` | number | Code chunks | Physical line count of the file, stamped on every code chunk of it |
@@ -78,7 +79,7 @@ Written by the git enrichment pipeline (phase 1) on **every chunk of the file**.
 | `git.file.recentDominantAuthor` | string | — | Author with most commits in the recent commit window |
 | `git.file.recentAuthors` | string[] | — | All contributing authors in the recent commit window |
 | `git.file.recentDominantAuthorPct` | number | solo / shared / mixed / concentrated / silo | % of recent-window commits by the recent dominant author (0–100). A file with one recent contributor reads `solo` and is left out of the percentile ladder, which is cut over multi-contributor files only |
-| `git.file.recentContributorCount` | number | solo / pair / team / crowd | Distinct contributors in the recent commit window |
+| `git.file.recentContributorCount` | number | solo / team / crowd | Distinct contributors in the recent commit window |
 | `git.file.blameDominantAuthor` | string | — | Author owning the most live lines according to `git blame HEAD` |
 | `git.file.blameAuthors` | string[] | — | All authors with at least one live line according to `git blame HEAD` |
 | `git.file.blameDominantAuthorPct` | number | shared / concentrated / silo / deep-silo | % of live lines owned by the blame dominant author (0–100) |
@@ -115,14 +116,14 @@ When a long-time owner stops contributing, `blame*` still says they own (their l
 
 ### `git.chunk.*` — Chunk-Level Git Signals
 
-Written by the git enrichment pipeline (phase 2) **only when chunk-level analysis applies** — files with more than one chunk, more than one commit, and within `TRAJECTORY_GIT_CHUNK_MAX_AGE_MONTHS`. Merged into the existing `git.*` payload via dot-notation to avoid clobbering file-level data.
+Written by the git enrichment pipeline (phase 2) for every code chunk, from the commits within `TRAJECTORY_GIT_CHUNK_MAX_AGE_MONTHS`. A chunk no commit touched in that window has `commitCount: 0` and no `ageDays`. Documentation, generated files and files longer than `TRAJECTORY_GIT_CHUNK_MAX_FILE_LINES` get no chunk signals; their chunks carry `git.chunk.skippedAs` with the reason (`documentation`, `generated`, `oversized`). Merged into the existing `git.*` payload via dot-notation to avoid clobbering file-level data.
 
 | Field | Type | Label thresholds | Description |
 |-------|------|------------------|-------------|
 | `git.chunk.churnRatio` | number | normal / concentrated | Chunk's share of file churn (0–1) |
 | `git.chunk.commitCount` | number | low / typical / high / extreme | Commits touching this specific chunk |
 | `git.chunk.ageDays` | number | recent / typical / old / legacy | Days since last modification to the chunk |
-| `git.chunk.recentContributorCount` | number | solo / pair / team / crowd | Distinct recent-window contributors to the chunk |
+| `git.chunk.recentContributorCount` | number | solo / crowd | Distinct recent-window contributors to the chunk |
 | `git.chunk.blameContributorCount` | number | solo / pair / team / crowd | Distinct authors of currently-live lines in the chunk |
 | `git.chunk.blameDominantAuthor` | string | — | Author owning the largest share of live lines inside the chunk's range |
 | `git.chunk.blameDominantAuthorPct` | number | shared / concentrated / silo / deep-silo | % of the chunk's live lines owned by the chunk's blame dominant author (0–100) |
@@ -137,8 +138,27 @@ Written by the git enrichment pipeline (phase 2) **only when chunk-level analysi
 | `git.chunk.enrichedAt` | ISO string | — | When the chunk overlay was enriched |
 
 :::note Chunk vs file alpha-blending
-The reranker blends chunk and file signals via confidence-weighted alpha — see [`ChunkChurnSignal`](/architecture/overview) and related derived signals. When chunk data is missing (single-chunk file, short history, old commit), file-level signals carry 100% of the weight automatically.
+The reranker blends chunk and file signals via confidence-weighted alpha — see [Signal Scoring Methods](/knowledge-base/signal-scoring-methods). When a chunk has no commits in the window or no chunk data, file-level signals carry 100% of the weight automatically.
 :::
+
+### `codegraph.symbols.*` — Call-Graph Signals
+
+Written by the codegraph enrichment when `CODEGRAPH_ENABLED` is on (the default), after the whole graph is resolved. File-level values repeat on every chunk of the file; chunk-level values belong to the symbol.
+
+| Field | Type | Label thresholds | Description |
+|-------|------|------------------|-------------|
+| `codegraph.symbols.file.fanIn` | number | isolated / typical / popular / hub | Files importing this file |
+| `codegraph.symbols.file.fanOut` | number | minimal / typical / heavy / exhaustive | Files this file imports |
+| `codegraph.symbols.file.instability` | number | stable / mixed / unstable | `fanOut / (fanIn + fanOut)`, 0–1 |
+| `codegraph.symbols.file.connectionCount` | number | sparse / typical / busy / highly-connected | `fanIn + fanOut` |
+| `codegraph.symbols.file.transitiveImpact` | number | local / regional / systemic | Files that import this one directly or transitively (depth-capped) |
+| `codegraph.symbols.file.isHub` | boolean | — | `fanIn` exceeds the collection p95 |
+| `codegraph.symbols.file.isLeaf` | boolean | — | Imported by others, imports nothing |
+| `codegraph.symbols.chunk.fanIn` | number | unused / typical / frequent / central | Call sites invoking this symbol, weighted by resolution confidence (may be fractional) |
+| `codegraph.symbols.chunk.fanOut` | number | leaf / typical / orchestrator / god-method | Outgoing calls, weighted the same way |
+| `codegraph.symbols.chunk.pageRank` | number | peripheral / important / critical | PageRank over the method call graph, 0–1 |
+
+Tests and generated files are outside the graph: they carry `skippedAs` instead of these values.
 
 ## Vectors
 
@@ -165,19 +185,19 @@ Thresholds differ per codebase — a TypeScript file with 8 commits is "high" in
 
 ## Schema Versioning
 
-Every collection contains one reserved point (ID `SCHEMA_METADATA_ID`) with payload:
+Every collection contains one reserved point (ID `SCHEMA_METADATA_POINT_ID`) with payload, for example:
 
 ```json
 {
   "_type": "schema_metadata",
-  "schemaVersion": 4,
+  "schemaVersion": 20,
   "sparseVersion": 1,
   "migratedAt": "2026-04-20T14:58:39.612Z",
   "indexes": ["language", "relativePath", "git.file.commitCount", "..."]
 }
 ```
 
-The server bumps `schemaVersion` when the Qdrant payload **indexes** change (adding a new indexed field). On startup, [`SchemaManager`](/architecture/overview) reads the stored version and reconciles indexes.
+The server bumps `schemaVersion` when the Qdrant payload **indexes** change (adding a new indexed field). The next indexing run compares the stored version with the latest and applies the missing migrations (`SchemaMigrator`); a new collection gets every index upfront from `SchemaManager`.
 
 **New payload fields** (without new indexes) are handled by the separate [`SchemaDriftMonitor`](/architecture/overview): it detects that code defines a field the stored points lack, warns the agent which command repopulates them — the narrowest one that covers the drifted keys' owning trajectories, escalating to a full reindex only when a key cannot be attributed — and lets the user pick when to run it. See [Schema Drift vs Migrations](/architecture/overview) for the philosophy.
 
@@ -188,6 +208,7 @@ The server bumps `schemaVersion` when the Qdrant payload **indexes** change (add
 | Base payload builder | `src/core/domains/trajectory/static/provider.ts` (`StaticPayloadBuilder`) |
 | Base signal catalog | `src/core/domains/trajectory/static/payload-signals.ts` (`BASE_PAYLOAD_SIGNALS`) |
 | Git signal catalog | `src/core/domains/trajectory/git/payload-signals.ts` (`gitPayloadSignalDescriptors`) |
+| Codegraph signal catalog | `src/core/domains/trajectory/codegraph/symbols/payload-signals.ts` |
 | Git enrichment pipeline | `src/core/domains/trajectory/git/` + `src/core/domains/ingest/pipeline/enrichment/` |
 | Schema versioning | `src/core/adapters/qdrant/schema-manager.ts` (`SchemaManager`) |
 | Percentile thresholds | `src/core/adapters/filesystem/stats-cache.ts` (`StatsCache`) |
