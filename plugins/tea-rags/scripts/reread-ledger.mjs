@@ -29,6 +29,8 @@
 //                for a container header only — from ONE `tea-rags call find_symbol
 //                {symbols:[path], metaOnly}` cached per session; an outline without
 //                ranges for those lines keeps the generic nudge.
+//                The third distinct code target fetched singly in a turn (a read, a one-target
+//                find_symbol) → one line naming find_symbol(symbols:[…]), then every third.
 //   PostToolUse  Grep content / numbered shell grep hits in indexed, non-zone files
 //                (≤ 3, one outline call) → one note naming their enclosing ids as a
 //                literal find_symbol(symbols:[…]). Claude Code, Cursor and Qwen Code.
@@ -94,6 +96,8 @@ const MAX_OUTLINE_FILES = 3;
 const MAX_NAMED_IDS = 8;
 // The other ids sliceNote lists: the whole of a normal class, the head of a huge file.
 const MAX_LISTED_IDS = 60;
+// Distinct code targets fetched one by one in a turn before batchNote names the batch call, and again each as many.
+const SINGLE_FETCH_STREAK = 3;
 // Qwen Code's grep_search prints up to ~21k chars for a sweep; this many lines show where the hits sit.
 const QWEN_SWEEP_LIMIT = 40;
 // find_symbol(contains:) takes 1–5 fixed strings of ≥ 3 chars (its tool schema).
@@ -846,6 +850,7 @@ export class RereadLedger {
       turn = 0; // first prompt of the session
     }
     writeJson(join(this.dir, "turn"), turn + 1);
+    rmSync(join(this.dir, "singles"), { force: true });
   }
 
   /** Valid entry of a file (stamp unchanged), else null — a stale entry is removed. */
@@ -929,6 +934,17 @@ export class RereadLedger {
     } catch {
       // the cache is best-effort: the next event fetches again
     }
+  }
+
+  /** The code targets fetched singly in this turn since the last batch or edit, `{ names, noted }`. */
+  singleFetches() {
+    const entry = readJson(join(this.dir, "singles"));
+    return entry && entry.turn === this.safeTurn() && Array.isArray(entry.names) ? entry : { names: [], noted: 0 };
+  }
+
+  recordSingleFetches({ names, noted }) {
+    mkdirSync(this.dir, { recursive: true });
+    writeJson(join(this.dir, "singles"), { turn: this.safeTurn(), names, noted });
   }
 
   forget(path) {
@@ -1210,6 +1226,8 @@ function ledgerLines(input, { stateDir, harness, lineCount, indexedLookup, outli
   }
   if (event === "posttooluse") {
     recordPost(ledger, tool, toolInput, input.tool_response, cwd, lineCount);
+    // Codex and Cursor wire find_symbol after the call only: counted here, noted at the next read.
+    trackSingleFetch(ledger, tool, toolInput, [], cwd);
     // Codex: a PostToolUse additionalContext is not established for that harness (harness/codex/README.md
     // names the PreToolUse wire only), so the hit note ships to Claude Code and Cursor.
     if (harness === "codex" || !cwd || (tool !== "Grep" && tool !== "Bash")) return [];
@@ -1260,7 +1278,61 @@ function ledgerLines(input, { stateDir, harness, lineCount, indexedLookup, outli
       if (nudge) lines.push(nudge);
     }
   }
+  if (!searchDenied && !notes.length) {
+    const target = trackSingleFetch(ledger, tool, toolInput, files, cwd);
+    const batch = target ? batchNote(ledger, target, indexedLookup) : null;
+    if (batch) lines.push(batch);
+  }
   return lines;
+}
+
+/**
+ * Counts one code fetch: a raw read of one file outside the standard zone, or a one-target find_symbol
+ * → `{ name, path }` (path: a raw read's file, whose index membership batchNote still checks). A batch or a
+ * contains lookup starts the count again, and so does an edit: a read before it is the routed path.
+ */
+function trackSingleFetch(ledger, tool, input, files, cwd) {
+  const reset = () => ledger.singleFetches().names.length && ledger.recordSingleFetches({ names: [], noted: 0 });
+  if (EDIT_TOOLS.has(tool)) return void reset();
+  let target = null;
+  if (tool === "Read" || tool === "Bash") {
+    if (files.length !== 1 || !cwd) return null;
+    const { path } = files[0];
+    const name = relative(cwd, path);
+    const zone = standardZonePattern();
+    if (!zone || name.startsWith("..") || isAbsolute(name) || zone.test(name)) return null;
+    if (ledger.nudgeEntry(path)?.indexed === false) return null;
+    target = { name, path };
+  } else if (TEA_RAGS_TOOL.exec(tool)?.[1] === "find_symbol") {
+    const names = [input.symbol, input.relativePath, ...(Array.isArray(input.symbols) ? input.symbols : [])].filter(
+      (name) => typeof name === "string" && name,
+    );
+    if (names.length !== 1) return void reset();
+    target = { name: names[0], path: null };
+  }
+  if (!target) return null;
+  const state = ledger.singleFetches();
+  if (!state.names.includes(target.name)) {
+    ledger.recordSingleFetches({ ...state, names: [...state.names, target.name] });
+  }
+  return target;
+}
+
+/** The third, sixth, … distinct single fetch of a turn → ONE line naming the batch call; else null. */
+function batchNote(ledger, target, indexedLookup) {
+  const { names, noted } = ledger.singleFetches();
+  if (names.length < noted + SINGLE_FETCH_STREAK) return null;
+  if (target.path && !ledger.nudgeEntry(target.path)?.relativePath) {
+    const { status } = indexedLookup([target.path]);
+    if (status === "absent") ledger.recordNudge(target.path, { indexed: false });
+    if (status !== "indexed") {
+      ledger.recordSingleFetches({ names: names.filter((name) => name !== target.name), noted });
+      return null;
+    }
+  }
+  ledger.recordSingleFetches({ names, noted: names.length });
+  const recent = names.slice(-SINGLE_FETCH_STREAK).join(", ");
+  return `tea-rags: ${names.length} code fetches one by one (${recent}) → the code you still need in ONE find_symbol(symbols:["…","…"]): up to 20 ids or paths, a file ≤${FULL_TEXT_MAX_LINES} lines comes whole; a file you edit: Read as usual`;
 }
 
 /** The first raw read of `hit` in a turn: its covering ids, else the whole-file nudge. */

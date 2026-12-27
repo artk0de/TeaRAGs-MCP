@@ -703,6 +703,43 @@ QCUT="$(qwen_grep 90 "$QG4")
 [50 lines truncated] ..."
 hrun qwen "$(qwen_ev PostToolUse qc3 grep_search '{"pattern":"shared.*[0-9]","path":"'"$REPO"'","limit":40}' "$(json_text "$QCUT")" "Found 90 matches (truncated)")"
 post_context 'first 40 hits' 'limit:'; note $? "qwen: a cut result says so and names the parameter that lifts the cap"
+# --- One by one → one batch (bd tea-rags-mcp-34g46), every harness: the third DISTINCT code target fetched
+# singly in a turn (a raw read of indexed source, a one-target find_symbol) earns one line naming the batch
+# call; then every third. A batch, a contains lookup, an edit or a new prompt starts the count again.
+for n in one two three four five six; do echo "export const $n = 1;" > "$REPO/$n.ts"; done
+export FAKE_OUT='{"indexed":true,"project":"p","collectionName":"c","relativePath":"three.ts"}'
+unset FAKE_OUTLINE
+BATCH='→ the code you still need in ONE find_symbol(symbols:['
+rd() { read_in "$REPO/$1.ts"; }
+batched() { context | grep -qF -- "$BATCH"; }
+pre b1 Read "$(rd one)"; silent; note $? "batch: the first single read → silent"
+pre b1 Read "$(rd two)"; silent; note $? "batch: the second → silent"
+pre b1 Read "$(rd three)"
+noted '3 code fetches one by one (one.ts, two.ts, three.ts)' "$BATCH" 'up to 20 ids or paths' 'a file you edit: Read as usual'; note $? "batch: the third distinct file → the batch call, small files included"
+pre b1 Read "$(rd four)"; ! batched; note $? "batch: the fourth → not repeated"
+pre b1 Read "$(rd five)"; pre b1 Read "$(rd six)"; batched; note $? "batch: the sixth → once more"
+pre b2 Read "$(rd one)"; pre b2 Read "$(rd one)"; pre b2 Read "$(rd two)"; ! batched; note $? "batch: the same file twice is one target"
+pre b3 mcp__tea-rags__find_symbol '{"symbol":"A#x"}'; pre b3 mcp__tea-rags__find_symbol '{"symbols":["A#y"]}'
+pre b3 mcp__tea-rags__find_symbol '{"relativePath":"src/a.ts"}'
+noted '(A#x, A#y, src/a.ts)' "$BATCH"; note $? "batch: one-target find_symbol calls count too, in every form"
+for r in '{"symbols":["A#x","A#y"]}' '{"contains":["foo"]}'; do
+  pre "b4$r" Read "$(rd one)"; pre "b4$r" Read "$(rd two)"; pre "b4$r" mcp__tea-rags__find_symbol "$r"; pre "b4$r" Read "$(rd three)"
+  ! batched; note $? "batch: $r starts the count again"
+done
+pre b5 Read "$(rd one)"; pre b5 Read "$(rd two)"; post b5 Edit "$(read_in "$REPO/two.ts")" '{}'; pre b5 Read "$(rd three)"
+! batched; note $? "batch: an edit starts the count again (a read before an edit is the routed path)"
+pre b6 Read "$(rd one)"; pre b6 Read "$(rd two)"; run '{"hook_event_name":"UserPromptSubmit","session_id":"b6","prompt":"p"}'; pre b6 Read "$(rd three)"
+! batched; note $? "batch: a new prompt starts the count again"
+pre b7 Read "$(rd one)"; pre b7 Read "$(rd two)"; pre b7 Read "$(read_in "$REPO/spec/a_spec.rb")"; pre b7 Read "$(read_in "$REPO/config/app.yml")"
+! batched; note $? "batch: specs and config are the read tool's own zone → not counted"
+export FAKE_OUT='{"indexed":false}'
+pre b8 Read "$(rd one)"; pre b8 Read "$(rd two)"; pre b8 Read "$(rd three)"
+silent; note $? "batch: files outside the index → silent"
+export FAKE_OUT='{"indexed":true,"project":"p","collectionName":"c","relativePath":"three.ts"}'
+for H in codex cursor qwen; do
+  for n in one two three; do hrun "$H" "$(shell_ev "$H" pre hb "cat $n.ts")"; done
+  hnoted "$H" '3 code fetches one by one' "$BATCH"; note $? "batch: $H: the third single shell read → the batch call"
+done
 export FAKE_OUT='{"indexed":false}'
 unset FAKE_OUTLINE
 
