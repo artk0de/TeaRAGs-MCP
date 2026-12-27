@@ -32,4 +32,17 @@ describe("chooseJvmSourceRoot", () => {
     expect(chosenFrom("a/common/src/App.kt", "a/json/src/R.kt")).toEqual(["a/json/src/R.kt"]);
     expect(chosenFrom("a/common/src/App.kt", "a/js/src/R.kt")).toEqual([]);
   });
+
+  it.each([
+    ["common code", "a/common/src/App.kt", "a/jsAndWasmShared/src/R.kt", false],
+    ["common code of another module", "b/common/src/App.kt", "a/jsAndWasmShared/src/R.kt", false],
+    ["common code, Gradle layout", "a/src/commonMain/kotlin/App.kt", "a/src/jvmAndAndroidMain/kotlin/R.kt", false],
+    ["a platform outside the set", "a/jvm/src/App.kt", "a/jsAndWasmShared/src/R.kt", false],
+    ["a platform of the set", "a/js/src/App.kt", "a/jsAndWasmShared/src/R.kt", true],
+    ["a target of the set's family", "a/wasmJs/src/App.kt", "a/jsAndWasmShared/src/R.kt", true],
+    ["the second platform", "a/src/androidMain/kotlin/App.kt", "a/src/jvmAndAndroidMain/kotlin/R.kt", true],
+    ["a set naming an unknown platform", "a/common/src/App.kt", "a/jsAndOthers/src/R.kt", true],
+  ])("shows a set two platforms share to those platforms: %s", (_case, importer, shared, isRead) => {
+    expect(chosenFrom(importer, shared)).toEqual(isRead ? [shared] : []);
+  });
 });

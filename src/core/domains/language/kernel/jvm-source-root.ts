@@ -78,30 +78,39 @@ const PLATFORM = /^(?:jvm|js|native|android)$/;
 const DERIVED_TEST_PLATFORM = /^(?:jvm|js|native|android(?!Native))(?=[A-Z])/;
 
 /**
- * The known platform family a source set is compiled for. `commonJvm` holds what the JVM targets share, so it is the
- * JVM's; a set shared by two platforms (`jvmAndAndroid`) and any other name is no platform.
+ * The known platform families a source set is compiled for. `commonJvm` holds what the JVM targets share, so it is the
+ * JVM's; `jsAndWasm` is compiled for both it names. A set with any other name in it is compiled for no known platform.
  */
-function platformOf(root: JvmSourceRoot): string | undefined {
-  const name = baseNameOf(root).replace(/^common([A-Z])/, (_match, initial: string) => initial.toLowerCase());
-  if (/And[A-Z]/.test(name)) return undefined;
-  const known = TARGET_FAMILY.exec(name) ?? PLATFORM.exec(name);
-  return (known ?? (isTestSet(root.sourceSet) ? DERIVED_TEST_PLATFORM.exec(name) : null))?.[0];
+function platformsOf(root: JvmSourceRoot): string[] {
+  const names = baseNameOf(root)
+    .replace(/^common(?=[A-Z])/, "")
+    .split(/And(?=[A-Z])/)
+    .map((name) => name.charAt(0).toLowerCase() + name.slice(1));
+  const platforms = names.map((name) => {
+    const known = TARGET_FAMILY.exec(name) ?? PLATFORM.exec(name);
+    return (known ?? (isTestSet(root.sourceSet) ? DERIVED_TEST_PLATFORM.exec(name) : null))?.[0];
+  });
+  return platforms.every((platform) => platform !== undefined) ? platforms : [];
 }
 
 /** The platform and those it is built on, nearest first: `ios`, `apple`, `native`. */
-function platformLineageOf(root: JvmSourceRoot): string[] {
-  const lineage: string[] = [];
-  for (let name = platformOf(root); name !== undefined; name = PARENT_PLATFORM.get(name)) lineage.push(name);
-  return lineage;
+function platformLineageOf(platform: string): string[] {
+  const parent = PARENT_PLATFORM.get(platform);
+  return [platform, ...(parent === undefined ? [] : platformLineageOf(parent))];
 }
 
-/** Two known platforms, neither built on the other. Android and JVM code read each other. */
-function isSiblingPlatform(from: JvmSourceRoot, to: JvmSourceRoot): boolean {
-  const [fromLineage, toLineage] = [platformLineageOf(from), platformLineageOf(to)];
-  if (fromLineage.length === 0 || toLineage.length === 0) return false;
+/** One platform is built on the other. Android and JVM code read each other. */
+function isRelatedPlatform(from: string, to: string): boolean {
   const isJvm = (platform: string): boolean => platform === "jvm" || platform === "android";
-  if (isJvm(fromLineage[0]) && isJvm(toLineage[0])) return false;
-  return !fromLineage.includes(toLineage[0]) && !toLineage.includes(fromLineage[0]);
+  if (isJvm(from) && isJvm(to)) return true;
+  return platformLineageOf(from).includes(to) || platformLineageOf(to).includes(from);
+}
+
+/** Both sets are for known platforms, and no platform of one is related to a platform of the other. */
+function isSiblingPlatform(from: JvmSourceRoot, to: JvmSourceRoot): boolean {
+  const [fromPlatforms, toPlatforms] = [platformsOf(from), platformsOf(to)];
+  if (fromPlatforms.length === 0 || toPlatforms.length === 0) return false;
+  return !fromPlatforms.some((platform) => toPlatforms.some((other) => isRelatedPlatform(platform, other)));
 }
 
 /**
@@ -110,15 +119,17 @@ function isSiblingPlatform(from: JvmSourceRoot, to: JvmSourceRoot): boolean {
  */
 function isVisibleFrom(importer: JvmSourceRoot, target: JvmSourceRoot): boolean {
   if (target.sourceSet === "commonTest") return isTestSet(importer.sourceSet);
-  if (baseNameOf(importer) === "common") return platformOf(target) === undefined;
+  if (baseNameOf(importer) === "common") return platformsOf(target).length === 0;
   return !isSiblingPlatform(importer, target);
 }
 
 /** The base names of the sets a source set is built on, itself first: `iosArm64`, `ios`, `apple`, `native`, `common`. */
 function sourceSetLineageOf(root: JvmSourceRoot): string[] {
   const base = baseNameOf(root);
-  // `commonJvm` is below `jvm`, not built on it.
-  const platforms = base.startsWith("common") ? [] : platformLineageOf(root);
+  // `commonJvm` is below `jvm`, not built on it; a set two platforms share is built on neither.
+  const [platform, second] = platformsOf(root);
+  const isBuiltOnPlatform = platform !== undefined && second === undefined && !base.startsWith("common");
+  const platforms = isBuiltOnPlatform ? platformLineageOf(platform) : [];
   return [base, ...platforms, ...(isTestSet(root.sourceSet) ? ["main"] : []), "common"];
 }
 
