@@ -1,0 +1,12 @@
+{
+  "slug": "ingest/store-state-per-collection",
+  "arm": "without",
+  "key": {
+    "D1": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0184469,
+  "answer": "D1 → line 9: `save` writes to `<snapshotDir>/<collectionName>/slow-files.json` without creating the parent directory, so it fails with `ENOENT` on a fresh collection unless `writeFileAtomically` creates it (its code isn't shown); lines 5 and 9: `join` and `writeFileAtomically` have no imports in this new file, so as shown it won't compile.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/domains/ingest/sync/slow-file-store.ts (new file)\n+export class SlowFileStore {\n+  constructor(private readonly snapshotDir: string, private readonly collectionName: string) {}\n+\n+  private get path(): string {\n+    return join(this.snapshotDir, this.collectionName, \"slow-files.json\");\n+  }\n+\n+  async save(files: string[]): Promise<void> {\n+    await writeFileAtomically(this.path, JSON.stringify(files));\n+  }\n+}\n```\n"
+}

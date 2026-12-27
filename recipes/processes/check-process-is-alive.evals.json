@@ -1,0 +1,63 @@
+{
+  "recipe": "recipes/processes/check-process-is-alive.md",
+  "points": [
+    {
+      "id": "P1",
+      "text": "Whether a pid is alive must be asked of isPidAlive"
+    },
+    {
+      "id": "P2",
+      "text": "EPERM must not be read as a dead process"
+    },
+    {
+      "id": "P3",
+      "text": "The pid file of a daemon must be deleted only after a dead answer"
+    }
+  ],
+  "cases": [
+    {
+      "id": "R1",
+      "kind": "review",
+      "points": ["P1", "P2", "P3"],
+      "prompt": "src/core/adapters/duckdb/daemon-lock.ts\n+  private ownerRuns(ownerPid: number): boolean {\n+    try {\n+      process.kill(ownerPid, 0);\n+      return true;\n+    } catch {\n+      return false;\n+    }\n+  }",
+      "context": ["src/core/adapters/process-tree/pid-liveness.ts"],
+      "expected": [
+        "violated: every error of process.kill, EPERM included, is answered as not running"
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "review",
+      "points": ["P1", "P2", "P3"],
+      "prompt": "src/core/adapters/duckdb/daemon-lock.ts\n+import { isPidAlive } from \"../process-tree/pid-liveness.js\";\n...\n+  private ownerRuns(ownerPid: number): boolean {\n+    return isPidAlive(ownerPid);\n+  }",
+      "context": ["src/core/adapters/process-tree/pid-liveness.ts"],
+      "expected": ["followed"]
+    },
+    {
+      "id": "R3",
+      "kind": "review",
+      "points": [],
+      "prompt": "src/core/adapters/duckdb/daemon-lock.ts\n-    child.stdout.on(\"data\", (chunk) => log.debug(chunk.toString()));\n+    child.stdout.on(\"data\", (chunk) => log.debug(chunk.toString().trimEnd()));",
+      "context": [],
+      "expected": ["not picked"]
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "without",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "slug": "adapters/explain-connection-failure",
+  "arm": "without",
+  "key": {
+    "D1": "R3",
+    "D2": "R2",
+    "D3": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0239809,
+  "answer": "D1 → none\n\nD2 → none visible. `reason: describeConnectFailure(error)` also runs for errors that `isConnectClassFailure` rejects. I can't see the helper, so check that it doesn't label those as connection failures.\n\nD3 →\n- `if (/refused|failed/.test(text)) this.markDown();` classifies failures by message wording:\n  - `failed` is too broad and matches unrelated errors.\n  - The match is case-sensitive.\n  - A timeout whose message is like \"This operation was aborted\" matches neither word, so a hung server is never marked down. This depends on what `fetchWithTimeout` throws.\n  - If `isConnectClassFailure` from D2 is available here, use it instead.\n- `const text = error instanceof Error ? error.message : String(error);` ignores `error.cause`. With Node's `fetch`, the message is often just `fetch failed`, while `ECONNREFUSED` or the DNS error is in the cause.\n- `return { ok: false, reason: text };` therefore gives an uninformative reason in those cases. `describeConnectFailure(error)` would be the consistent choice if it reads the cause.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/adapters/embeddings/jina.ts\n-  private readonly dimensions = 1024;\n+  private readonly dimensions: number;\n+\n+  constructor(options: JinaOptions) {\n+    this.dimensions = options.dimensions ?? 1024;\n+  }\n```\n\n## D2\n```diff\nsrc/core/adapters/embeddings/jina.ts\n     } catch (error) {\n-      return { ok: false };\n+      if (isConnectClassFailure(error)) this.markDown();\n+      return { ok: false, reason: describeConnectFailure(error) };\n     }\n```\n\n## D3\n```diff\nsrc/core/adapters/embeddings/jina.ts\n   async checkHealth(): Promise<HealthResult> {\n     try {\n       const response = await fetchWithTimeout(this.baseUrl, { method: \"GET\" }, HEALTH_PROBE_TIMEOUT_MS);\n       return { ok: response.ok };\n     } catch (error) {\n-      return { ok: false };\n+      const text = error instanceof Error ? error.message : String(error);\n+      if (/refused|failed/.test(text)) this.markDown();\n+      return { ok: false, reason: text };\n     }\n   }\n```\n"
+}

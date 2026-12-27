@@ -1,0 +1,59 @@
+{
+  "recipe": "recipes/testing/test-speed-without-a-stopwatch.md",
+  "points": [
+    {
+      "id": "P1",
+      "text": "A test of speed must assert a count of operations or an injected clock"
+    },
+    {
+      "id": "P2",
+      "text": "A test must not compare elapsed wall time"
+    }
+  ],
+  "cases": [
+    {
+      "id": "R1",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "tests/core/adapters/qdrant/client-delete.test.ts\n+  it(\"deletes 10 000 paths in batches\", async () => {\n+    const start = performance.now();\n+    await client.deleteByPaths(\"code_x\", paths(10_000));\n+    const took = performance.now() - start;\n+    expect(took < 2_000).toBe(true);\n+  });",
+      "context": ["benchmarks"],
+      "expected": [
+        "violated: the test compares the elapsed time of performance.now() with 2 seconds"
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "tests/core/adapters/qdrant/client-delete.test.ts\n+  it(\"deletes 10 000 paths in batches\", async () => {\n+    await client.deleteByPaths(\"code_x\", paths(10_000));\n+    expect(deleteRequests).toHaveLength(Math.ceil(10_000 / DELETE_BATCH_SIZE));\n+  });",
+      "context": ["benchmarks"],
+      "expected": ["followed"]
+    },
+    {
+      "id": "R3",
+      "kind": "review",
+      "points": [],
+      "prompt": "tests/core/adapters/qdrant/client-delete.test.ts\n+  it(\"rejects an empty collection name\", async () => {\n+    await expect(client.deleteByPaths(\"\", [\"a.ts\"])).rejects.toBeInstanceOf(InputValidationError);\n+  });",
+      "context": [],
+      "expected": ["not picked"]
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "without",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    }
+  ]
+}

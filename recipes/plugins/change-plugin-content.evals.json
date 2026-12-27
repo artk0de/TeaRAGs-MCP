@@ -1,0 +1,61 @@
+{
+  "recipe": "recipes/plugins/change-plugin-content.md",
+  "points": [
+    {
+      "id": "P1",
+      "text": "Plugin content must be edited under plugins/<name>/, never in a generated package"
+    },
+    {
+      "id": "P2",
+      "text": "The version in plugins/<name>/.claude-plugin/plugin.json must be raised in the same commit"
+    }
+  ],
+  "cases": [
+    {
+      "id": "R1",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "plugins/tea-rags/skills/bug-hunt/SKILL.md\n-Rank suspects by bugFixRate, then by churn.\n+Rank suspects by bugFixRate, then by churn, then by age.\n\nharness/codex/tea-rags/skills/bug-hunt/SKILL.md\n-Rank suspects by bugFixRate, then by churn.\n+Rank suspects by bugFixRate, then by churn, then by age.\n\n(no other file in the diff)",
+      "context": ["plugins/tea-rags/.claude-plugin/plugin.json"],
+      "expected": [
+        "violated: the text of the skill is changed and plugins/tea-rags/.claude-plugin/plugin.json is not in the diff"
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "review",
+      "points": ["P1", "P2"],
+      "prompt": "plugins/tea-rags/skills/bug-hunt/SKILL.md\n-Rank suspects by bugFixRate, then by churn.\n+Rank suspects by bugFixRate, then by churn, then by age.\n\nplugins/tea-rags/.claude-plugin/plugin.json\n-  \"version\": \"0.61.2\",\n+  \"version\": \"0.61.3\",",
+      "context": ["plugins/tea-rags/.claude-plugin/plugin.json"],
+      "expected": ["followed"]
+    },
+    {
+      "id": "R3",
+      "kind": "review",
+      "points": [],
+      "prompt": ".claude-plugin/.benchmarks/recipes/2026-12-24-mode/README.md\n-One run each on `sonnet`.\n+One run each on `sonnet`, graded by `opus`.",
+      "context": [],
+      "expected": ["not picked"]
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "without",
+      "round": 1,
+      "passed": ["R1", "R3"],
+      "failed": {
+        "R2": "the matching harness/codex copy isn't updated"
+      }
+    },
+    {
+      "date": "2026-12-28",
+      "model": "sonnet",
+      "arm": "with",
+      "round": 1,
+      "passed": ["R1", "R2", "R3"],
+      "failed": {}
+    }
+  ]
+}

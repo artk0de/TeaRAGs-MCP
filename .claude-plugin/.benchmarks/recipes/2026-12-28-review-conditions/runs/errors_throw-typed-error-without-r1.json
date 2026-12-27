@@ -1,0 +1,14 @@
+{
+  "slug": "errors/throw-typed-error",
+  "arm": "without",
+  "key": {
+    "D1": "R2",
+    "D2": "R3",
+    "D3": "R1"
+  },
+  "rules": 0,
+  "listedByTool": null,
+  "cost": 0.0188909,
+  "answer": "D1 → none\n\nD2 → none\n\nD3 → `throw new Error(`git could not read ${sha}: ${(error as Error).message}`);`: it throws a generic `Error`, so callers can't tell an unreadable blob from other failures except by parsing the message. It also drops `{ cause: error }`, losing the original stack and any properties on it, such as exit code or stderr. `(error as Error).message` is an unchecked cast, and a non-`Error` rejection would give `undefined` or itself throw. Use a typed error that keeps the cause, as D1 does.",
+  "prompt": "Review each diff. Edit no file. Do not open `recipes/`, do not call find_recipe. Lines `...` stand for unchanged code left out. Per diff: `<case> → <problems with line | none>`.\n\n## D1\n```diff\nsrc/core/adapters/git/client.ts\n   async readBlob(sha: string): Promise<string> {\n-    return this.run([\"cat-file\", \"blob\", sha]);\n+    try {\n+      return await this.run([\"cat-file\", \"blob\", sha]);\n+    } catch (error) {\n+      throw new GitBlobUnreadableError(sha, { cause: error });\n+    }\n   }\n```\n\n## D2\n```diff\nsrc/core/adapters/git/parsers.ts\n-export function parseNumstat(line: string): Numstat {\n-  const [added, deleted, path] = line.split(\"\\t\");\n+export function parseNumstat(line: string): Numstat {\n+  const [added, deleted, ...rest] = line.split(\"\\t\");\n+  const path = rest.join(\"\\t\");\n```\n\n## D3\n```diff\nsrc/core/adapters/git/client.ts\n   async readBlob(sha: string): Promise<string> {\n-    return this.run([\"cat-file\", \"blob\", sha]);\n+    try {\n+      return await this.run([\"cat-file\", \"blob\", sha]);\n+    } catch (error) {\n+      throw new Error(`git could not read ${sha}: ${(error as Error).message}`);\n+    }\n   }\n```\n"
+}
