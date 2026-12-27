@@ -214,9 +214,9 @@ never the same circumstance:
 ## Step 5 — Eval cases: prove it, tune it
 
 Read `references/evals.md`, then: `<slug>.evals.json` beside the draft with
-cases covering EVERY point of the rule → two fresh subagents, without and with
-the recipe → grade → fix the one line behind each failure → re-run the failed
-cases, ≤ 3 rounds. The recipe lands when `with` passes all.
+cases covering EVERY point of the rule → fresh subagents per its "Run", without
+and with the recipe → grade → fix the one line behind each failure → re-run the
+failed cases, ≤ 3 rounds. The recipe lands when `with` passes all.
 
 Skip only for: wording that changes no point (typo, link), or the user says so →
 `EVALS skipped: <reason>`. No subagents → file written,
