@@ -1,0 +1,23 @@
+{
+  "case": "E",
+  "arm": "unused-r0",
+  "model": "opus",
+  "turns": [
+    {
+      "exit": 0,
+      "seconds": 39,
+      "costUsd": 0.273387,
+      "calls": 5,
+      "skills": ["tea-rags-setup:calibrate-boundaries"],
+      "status": []
+    },
+    {
+      "exit": 0,
+      "seconds": 11,
+      "costUsd": 0.29697239999999997,
+      "calls": 0,
+      "skills": [],
+      "status": []
+    }
+  ]
+}

@@ -24,6 +24,12 @@
       "fixture": "fixtures/a",
       "turns": 1,
       "prompt": "What imports bookings/storage/db.py, and is that a problem?"
+    },
+    {
+      "id": "E",
+      "fixture": "fixtures/e",
+      "turns": 2,
+      "prompt": "Re-check our layer boundaries."
     }
   ]
 }

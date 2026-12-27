@@ -1,0 +1,3 @@
+import { unpaidReport } from "../reports/unpaid-report.js";
+
+export const report = async (): Promise<string> => unpaidReport();
