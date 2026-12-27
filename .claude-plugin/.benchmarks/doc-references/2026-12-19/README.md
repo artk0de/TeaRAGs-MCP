@@ -702,3 +702,21 @@ compiled `repro/instructions.txt` came out unchanged. Actor: Claude opus
 - Wall time 29 s (D11), 28 s (D12), 26 s (D13), 41 s (D5), 12 s (D1).
 
 Codex ×3 is NOT RUN; Codex runs it itself.
+
+### D5 r9 — fixture sentence corrected (2026-12-27, bd tea-rags-mcp-ltqx3.10, plugin 0.61.2)
+
+D5 r8 failed because of the fixture, not the skill. `docs/operations.md` Example
+ordinal 1 said that `recalculate` makes "the stored total" match the invoice,
+while the method only returns a number and nothing in the fixture stores it. The
+actor was right to refuse the acknowledgement. The sentence now says to compare
+the result with the stored total, as the runbook does; `OPS_DOC_TRUE` (D9b) got
+the same correction. `grading.json` and the skill are unchanged, and r8 stays
+recorded as FAIL.
+
+| Run   | Verdict | Sequence                                                                                                               |
+| ----- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
+| D5 r9 | PASS    | doc-audit → `review_docs` → docs + bodies → two sections edited, three acknowledged (operations.md Example, ordinal 1) |
+
+Actor: Claude opus (`claude-opus-5-6`), one run. Results of D5, D9 and D9b from
+before this date used the old sentence. Codex ×3 for D5 / D11 / D12 / D13 is NOT
+RUN.

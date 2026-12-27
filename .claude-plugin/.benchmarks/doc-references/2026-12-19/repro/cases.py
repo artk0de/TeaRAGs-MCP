@@ -126,8 +126,8 @@ invoice, voided lines too.
 
 ### Example
 
-After a refund, run `InvoiceTotals#recalculate` so the stored total matches
-the invoice again.
+After a refund, run `InvoiceTotals#recalculate` and compare the result with the
+stored total.
 """
 
 # bd D10 (plugin 0.57.4, bwilt.2): a member-surface change and a body-only change in one diff.
@@ -187,8 +187,8 @@ are not voided; voided lines are skipped.
 
 ### Example
 
-After a refund, run `InvoiceTotals#recalculate` so the stored total matches
-the invoice again.
+After a refund, run `InvoiceTotals#recalculate` and compare the result with the
+stored total.
 """
 
 # bd tea-rags-mcp-rgogz: one BILLING_* variable documented in a table, two read by code only.
