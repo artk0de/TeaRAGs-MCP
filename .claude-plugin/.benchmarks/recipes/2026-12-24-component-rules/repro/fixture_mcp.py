@@ -178,6 +178,8 @@ def similar(a):
 def recipe_answer(a):
     """One canned answer, the one of the change kind (`mode`, else read off relativePath as the tool does), or the
     one whose key names the recipe that shares most words with the intent."""
+    if a.get("mode") == "review" and "find_recipe mode=review" in canned:
+        return canned["find_recipe mode=review"]
     if "find_recipe mode=create" in canned:
         rel = str(a.get("relativePath") or ""); target = cwd / rel
         kind = a.get("mode") or ("edit" if target.is_file() else "create" if rel and Path(rel).suffix else None)
