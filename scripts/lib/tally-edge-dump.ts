@@ -25,6 +25,13 @@ export interface TallyEdgeDumpRow {
   edgeKind: string;
 }
 
+/** One persisted file edge, as `--dump-file-edges` lists it. */
+export interface TallyFileEdgeDumpRow {
+  sourceRelPath: string;
+  targetRelPath: string;
+  importText: string | null;
+}
+
 /** The TSV cell for a missing target. */
 const ABSENT_CELL = "-";
 
@@ -61,4 +68,15 @@ export function formatTallyEdgeDump(rows: readonly TallyEdgeDumpRow[], kindStats
     .sort(compareRows)
     .map((entry) => entry.text);
   return `${[...lines, "#kind-stats", kindStats].join("\n")}\n`;
+}
+
+/** The `--dump-file-edges` artifact: sorted `source, target, import text` TSV, one line per file edge. */
+export function formatTallyFileEdgeDump(rows: readonly TallyFileEdgeDumpRow[]): string {
+  return rows
+    .map((row) => {
+      const importText = row.importText?.replace(/[\t\r\n]/g, " ") ?? ABSENT_CELL;
+      return `${row.sourceRelPath}\t${row.targetRelPath}\t${importText}\n`;
+    })
+    .sort()
+    .join("");
 }

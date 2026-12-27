@@ -55,10 +55,14 @@
  * (`scripts/lib/tally-edge-dump.ts`) — the artifact the substrate identity
  * gates diff against a recorded baseline.
  *
+ * `--dump-file-edges <path>` lists every FILE edge production persists as sorted
+ * TSV (source, target, import text). It implies `--persisted`, whose count alone
+ * cannot show a wrong target (bd tea-rags-mcp-d9z2r).
+ *
  * Usage:
  *   npx tsx scripts/codegraph-chain-tally.ts --corpus <abs path> --lang python \
  *     [--defer globalShortName] [--limit N] [--samples 10] [--json out.json] \
- *     [--kind-stats] [--persisted] [--dump-edges out.tsv]
+ *     [--kind-stats] [--persisted] [--dump-edges out.tsv] [--dump-file-edges files.tsv]
  *
  *   env -u NODE_OPTIONS npx tsx scripts/codegraph-chain-tally.ts \
  *     --corpus <abs path> --lang ruby --quiet --time-only [--ts-checker=off]
@@ -153,7 +157,12 @@ import {
 } from "../src/core/domains/trajectory/codegraph/symbols/run-state.js";
 import { InMemoryGlobalSymbolTable } from "../src/core/domains/trajectory/codegraph/symbols/symbol-table.js";
 import { NO_FAN, scoreFan, type PyFanOutcomeKind } from "./lib/py-oracle-core.js";
-import { formatTallyEdgeDump, type TallyEdgeDumpRow } from "./lib/tally-edge-dump.js";
+import {
+  formatTallyEdgeDump,
+  formatTallyFileEdgeDump,
+  type TallyEdgeDumpRow,
+  type TallyFileEdgeDumpRow,
+} from "./lib/tally-edge-dump.js";
 import {
   buildCorpusExclusionFilter,
   buildSymbolDefs,
@@ -636,6 +645,8 @@ export interface RunResult {
   persisted?: PersistedEdgeTally;
   /** Under `--dump-edges`: every site's scored answer plus every edge production pushes there. */
   edgeDump?: TallyEdgeDumpRow[];
+  /** Under `--persisted`: the file edges behind `persisted.fileEdges`, for `--dump-file-edges`. */
+  fileEdgeDump?: TallyFileEdgeDumpRow[];
   /** Under `--residual-rows`: every `missWithInProjectDef` site, the residual taxonomy's population. */
   residualRows?: ResidualCallSiteRow[];
 }
@@ -1083,6 +1094,7 @@ export async function run(
   if (opts.persisted === true) {
     persisted = { fileEdges: 0, fileEdgesPhantom: 0, methodEdges: 0, methodEdgesPhantom: 0, closureEdges: 0 };
   }
+  const fileEdgeDump: TallyFileEdgeDumpRow[] = [];
   for (const extraction of scored) {
     const fileRowsStart = rows.length;
     // Every call site with the context the production runner resolves it
@@ -1151,14 +1163,11 @@ export async function run(
       }
     }
     if (persisted !== undefined) {
-      tallyPersisted(
-        runner.resolve(extraction, symbolTable),
-        rows.slice(fileRowsStart),
-        persisted,
-        corpusFiles,
-        kindStats,
-        edgeDump,
-      );
+      const edges = runner.resolve(extraction, symbolTable);
+      tallyPersisted(edges, rows.slice(fileRowsStart), persisted, corpusFiles, kindStats, edgeDump);
+      for (const { targetRelPath, importText } of edges.fileEdges) {
+        fileEdgeDump.push({ sourceRelPath: extraction.relPath, targetRelPath, importText });
+      }
     }
   }
   // The driver warm is reported on its own line, not folded into pass 2.
@@ -1210,6 +1219,7 @@ export async function run(
     kindSamples: kindSamples ?? undefined,
     persisted,
     edgeDump: edgeDump ?? undefined,
+    fileEdgeDump: persisted === undefined ? undefined : fileEdgeDump,
     residualRows: residualRows ?? undefined,
     timeOnly,
     ...(callerParamTyping === undefined
@@ -1266,6 +1276,7 @@ export function parseArgs(argv: readonly string[]) {
     samples: Number(read("--samples") ?? 10),
     json: read("--json") ?? null,
     dumpEdges: read("--dump-edges") ?? null,
+    dumpFileEdges: read("--dump-file-edges") ?? null,
     residualRows: read("--residual-rows") ?? null,
     quiet: argv.includes("--quiet"),
     dispatch: !argv.includes("--no-dispatch"),
@@ -1298,7 +1309,7 @@ async function main(): Promise<void> {
     timeOnly: opts.timeOnly,
     timing: opts.timing,
     kindStats: opts.kindStats,
-    persisted: opts.persisted,
+    persisted: opts.persisted || opts.dumpFileEdges !== null,
     edgeDump: opts.dumpEdges !== null,
     residualRows: opts.residualRows !== null,
     rustcDriver: opts.rustcDriver,
@@ -1395,6 +1406,9 @@ async function main(): Promise<void> {
     // The block's leading blank line is report spacing, not data.
     writeFileSync(opts.dumpEdges, formatTallyEdgeDump(result.edgeDump, kindStatsBlock.slice(1).join("\n")));
   }
+  if (opts.dumpFileEdges !== null && result.fileEdgeDump !== undefined) {
+    writeFileSync(opts.dumpFileEdges, formatTallyFileEdgeDump(result.fileEdgeDump));
+  }
   if (opts.residualRows !== null && result.residualRows !== undefined) {
     // NDJSON: one row per line, so a 100k-row corpus streams through `jq`/readline.
     writeFileSync(opts.residualRows, result.residualRows.map((row) => `${JSON.stringify(row)}\n`).join(""));
@@ -1415,7 +1429,7 @@ async function main(): Promise<void> {
   if (opts.json) {
     writeFileSync(
       opts.json,
-      `${JSON.stringify({ opts, result: { ...result, rows: undefined, edgeDump: undefined, residualRows: undefined }, baseline, variant, tally, changed }, null, 2)}\n`,
+      `${JSON.stringify({ opts, result: { ...result, rows: undefined, edgeDump: undefined, fileEdgeDump: undefined, residualRows: undefined }, baseline, variant, tally, changed }, null, 2)}\n`,
     );
   }
 }

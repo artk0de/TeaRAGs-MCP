@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { parseArgs, run } from "../../scripts/codegraph-chain-tally.js";
-import { formatTallyEdgeDump } from "../../scripts/lib/tally-edge-dump.js";
+import { formatTallyEdgeDump, formatTallyFileEdgeDump } from "../../scripts/lib/tally-edge-dump.js";
 
 describe("formatTallyEdgeDump", () => {
   it("sorts rows and appends the kind-stats block verbatim", () => {
@@ -166,4 +166,42 @@ describe("codegraph-chain-tally --dump-edges wiring", () => {
     const result = await run(corpus, "python", null, Number.MAX_SAFE_INTEGER, true);
     expect(result.edgeDump).toBeUndefined();
   }, 30_000);
+});
+
+describe("codegraph-chain-tally --dump-file-edges", () => {
+  let corpus: string;
+
+  beforeEach(() => {
+    corpus = mkdtempSync(join(tmpdir(), "chain-tally-file-dump-"));
+    writeFileSync(join(corpus, "helper.py"), "def helper():\n    return 1\n");
+    writeFileSync(join(corpus, "service.py"), "import os\nfrom helper import helper\n\nhelper()\n");
+  });
+
+  afterEach(() => {
+    rmSync(corpus, { recursive: true, force: true });
+  });
+
+  it("renders sorted source, target and import text, one line per edge", () => {
+    const out = formatTallyFileEdgeDump([
+      { sourceRelPath: "b.py", targetRelPath: "a.py", importText: "from a import (\n\tx)" },
+      { sourceRelPath: "a.py", targetRelPath: "c.py", importText: null },
+    ]);
+    expect(out).toBe("a.py\tc.py\t-\nb.py\ta.py\tfrom a import (  x)\n");
+  });
+
+  it("reads the path off --dump-file-edges and leaves it null by default", () => {
+    expect(parseArgs(["--dump-file-edges", "/tmp/f.tsv"]).dumpFileEdges).toBe("/tmp/f.tsv");
+    expect(parseArgs([]).dumpFileEdges).toBeNull();
+  });
+
+  it("collects exactly the file edges the persisted tally counts", async () => {
+    const result = await run(corpus, "python", null, Number.MAX_SAFE_INTEGER, true, true, {
+      timeOnly: true,
+      persisted: true,
+    });
+    expect(result.fileEdgeDump).toHaveLength(result.persisted?.fileEdges ?? -1);
+    expect(result.fileEdgeDump).toContainEqual(
+      expect.objectContaining({ sourceRelPath: "service.py", targetRelPath: "helper.py" }),
+    );
+  });
 });
