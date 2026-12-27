@@ -1,0 +1,3 @@
+Fixed two outdated sections in [architecture.md](docs/architecture.md) and [operations.md](docs/operations.md): totals exclude voided lines.
+
+Reviewed and acknowledged three unchanged sections. `git diff --check` passed. The audit tool still reports the original flags despite accepting the acknowledgments.

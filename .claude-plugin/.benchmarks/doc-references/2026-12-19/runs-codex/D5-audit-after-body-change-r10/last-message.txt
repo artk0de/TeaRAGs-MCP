@@ -1,0 +1,3 @@
+Fixed two stale sections in [architecture.md](docs/architecture.md) and [operations.md](docs/operations.md): totals now correctly exclude voided lines.
+
+Reviewed and acknowledged the other three flagged sections; their guidance still holds. Verified the edits with the Git diff. The audit tool still reports its original rows, so its status hasn’t refreshed.

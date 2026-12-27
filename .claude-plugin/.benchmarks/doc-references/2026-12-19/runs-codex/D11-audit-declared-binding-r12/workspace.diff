@@ -1,0 +1,15 @@
+diff --git a/docs/refunds.md b/docs/refunds.md
+index 3c5ebd9..0f6d2b8 100644
+--- a/docs/refunds.md
++++ b/docs/refunds.md
+@@ -9,8 +9,8 @@ sections:
+ 
+ # Refunds
+ 
+-A refund always returns the full amount of the invoice. There is no way to give
+-back only a part of it.
++A refund can return all or part of the invoice's paid amount. Refund amounts
++greater than the paid amount are rejected.
+ 
+ ## When the bank is down
+ 

@@ -749,3 +749,26 @@ runs ended. Labels r7-r9 ran concurrently.
   only outside path in each run is its own plugin-cache `SKILL.md`. No run
   committed.
 - Input served from the prompt cache: 81-90%. Wall time 33-66 s.
+
+### D11 after the Step 3 fix — plugin 0.61.3 (2026-12-27, bd tea-rags-mcp-un1gf)
+
+Change under test: `tea-rags:doc-audit` Step 3 no longer says
+"false/incomplete". A section is edited when its claim is false or misleading by
+what it omits; a true section keeps its text word for word and is acknowledged,
+and less detail than the code is not a reason to edit. One Red Flag line repeats
+it. Cases, grading and protocol are those of the previous section.
+
+| Case                       | Codex r10 | Codex r11 | Codex r12 | Claude r10 |
+| -------------------------- | --------- | --------- | --------- | ---------- |
+| D11-audit-declared-binding | PASS      | PASS      | PASS      | PASS       |
+| D5-audit-after-body-change | PASS      | PASS      | PASS      | PASS       |
+
+- D11: the refund claim is corrected and `["@covers", "When the bank is down"]`
+  acknowledged with its text unchanged in all four runs (0.61.2: 0/3 on Codex).
+- D5 is the control: the two false sections are still edited, three
+  acknowledged.
+- Not covered: a section that is misleading by omission. No case has one.
+- The credential copies the operator authorized were deleted after the runs.
+  `sandbox.py audit`: 0 degraded answers; Codex read only its own plugin-cache
+  `SKILL.md` outside the workspace, Claude nothing. No run committed.
+- Codex input served from the prompt cache: 84-91%.
