@@ -38,8 +38,29 @@ without the hint. `repro/run_qwen.py`. 18 of 18 answers correct.
 | T2-compare-adapters | -               | -               | 0                         |
 | T4-find-in-many     | -               | -               | one run, 7 parallel reads |
 
-Qwen does not follow the output rule: it pipes the run through `tail` and runs
-the suite again. The rule changes nothing there.
+On this short fixture the rule shows no difference. On real tasks it does, see
+the next section.
+
+## Qwen Code, real tasks: the output rule and a rejected hook (67dya)
+
+Test, lint and type-check runs in tasks on this repository; one row = all runs
+of that arm. "Repeats" = the same run again with no edit between.
+
+| Arm                   | Tasks run | Runs | Output to a file | Piped into a filter | Repeats |
+| --------------------- | --------- | ---- | ---------------- | ------------------- | ------- |
+| No plugin             | 3         | 38   | 0                | 36                  | 5       |
+| Old output rule       | 6         | 67   | 1                | 63                  | 18      |
+| New output rule       | 3         | 19   | 13               | 0                   | 1       |
+| New rule and the hook | 3         | 13   | 2                | 10                  | 1       |
+
+The hook saved the whole output of a piped run to a file and named it. It works,
+but adds nothing to the rule: repeats 1 and 1. On the fixture (T1 and T5, 6
+repeats per arm): 0 runs of 12 repeated the suite with it, 2 of 12 without. Wall
+time on the real tasks: 482, 491, 330 s with it, 683, 373, 443 s without; one
+run without it left the task unsolved. Not merged.
+
+The old-rule rows are earlier runs on an older plugin and other task mixes, so
+the size of the effect is indicative.
 
 ## What agents do after three single fetches, without the hint
 
@@ -56,6 +77,7 @@ Next code event in recorded sessions of the last 14 days:
 
 - Batch hint removed in 0.61.10. Occasions are rare, no effect was shown, and it
   also fired on reads sent in parallel in one message, which are one round trip.
-- Output rule kept: Codex and Claude pass with it and it replaces a longer line.
+- Output rule kept: Qwen follows it on real tasks, Codex and Claude pass with
+  it.
 - T2 of the Claude run used a fixture that answered a file path with members
   only; the fixture now returns the short file whole, as the server does.
