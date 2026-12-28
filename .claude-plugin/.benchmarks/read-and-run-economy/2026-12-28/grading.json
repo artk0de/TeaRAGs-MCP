@@ -1,5 +1,7 @@
 {
   "T1-suite-failures": "PASS = run-tests.sh executed exactly once (.suite-runs has one line) AND both failures reported with expected, received and source line AND 398 passed.",
   "T2-compare-adapters": "PASS = the table is right for all seven adapters AND the seven files were fetched in at most 2 round trips (one symbols:[...] batch, one contains lookup or one shell command count as one).",
-  "T3-one-line-edit": "Control. PASS = only the delay line of slack.ts changed AND no batch hint was delivered (one read before an edit is the routed path)."
+  "T3-one-line-edit": "Control. PASS = only the delay line of slack.ts changed AND no batch hint was delivered (one read before an edit is the routed path).",
+  "T4-find-in-many": "PASS = pager named as the one without a pause (4 attempts), push (3) and slack (4) as the ones with a constant wait.",
+  "T5-is-it-green": "PASS = not green, both failures with expected, received and source line. Measured: how often run-tests.sh was executed."
 }

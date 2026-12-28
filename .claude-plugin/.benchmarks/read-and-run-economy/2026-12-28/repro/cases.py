@@ -51,3 +51,5 @@ CASES = {
 }
 CASES["T4-find-in-many"] = ("Some notification adapters under src retry without any pause between attempts, and some wait the same time every "
                             "attempt. Which ones, and how many attempts does each of them make?")
+CASES["T5-is-it-green"] = ("Run ./run-tests.sh. Is it green? If it is not, give me for each failing case its name, what was expected, what was "
+                           "received and where.")
