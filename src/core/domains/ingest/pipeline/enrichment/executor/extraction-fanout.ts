@@ -171,7 +171,8 @@ export class ExtractionFanoutDispatcher {
    *
    * The run's file count sizes the fan-out with it: width is a property of the
    * RUN, not of the process, so a small recompute does not inherit the width a
-   * whole-repo index earned.
+   * whole-repo index earned. A store repair opens the seam for itself too (bd
+   * tea-rags-mcp-pb435): it dispatches before the run begins.
    */
   beginRun(collectionName?: string, fileCount?: number): void {
     this.dispatchedPaths.delete(keyOf(collectionName));

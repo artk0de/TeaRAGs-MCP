@@ -9,7 +9,10 @@
  * whose run finalizes and completes the collection for the selected providers.
  * Whatever the sync leg did for those providers — per-file extraction of the
  * changed files, their finalize, the codegraph heal, the collection completion
- * — the recompute redoes from scratch. Only that caller builds one; MCP
+ * — the recompute redoes from scratch. The same holds for the statistics refresh
+ * a run fires: a full collection scroll whose result the operation replaces at
+ * its end, so a run under a deferral fires none, whichever providers it kept
+ * (bd tea-rags-mcp-pb435). Only that caller builds one; MCP
  * `index_codebase` and the auto-updater pass none and enrich every provider.
  *
  * The recompute's SCOPE is its `--languages` plus the paths the sync leg hands

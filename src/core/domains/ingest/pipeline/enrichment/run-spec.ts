@@ -72,6 +72,14 @@ export interface EnrichmentRunSpec {
    * which is what reaches `outcome.failed`, while every other provider runs.
    */
   readonly failedProviderErrors?: ReadonlyMap<string, unknown>;
+  /**
+   * The operation that opened the run refreshes the collection statistics itself
+   * once it is over, so the run fires no `onChunkEnrichmentComplete` (bd
+   * tea-rags-mcp-pb435). Set by both legs of `--force-enrichments` and by nothing
+   * else: whoever sets it owes the refresh on every way out, failures included
+   * (`IndexingOps#recomputeEnrichments`).
+   */
+  readonly statsRefreshDeferred?: boolean;
 }
 
 /** A run's coverage is its scope's kind — derived, never set beside it, so the two cannot disagree. */
@@ -92,6 +100,8 @@ export interface StreamedEnrichmentRunInput {
    * provider.
    */
   onlyProviderKeys?: readonly string[];
+  /** See `EnrichmentRunSpec.statsRefreshDeferred`. */
+  statsRefreshDeferred?: boolean;
 }
 
 /** Full index or `--force`: every scanned file streams, so the run covers the whole corpus. */
@@ -117,6 +127,8 @@ export function recomputeRunSpec(input: {
   storeReadFailedProviderKeys?: ReadonlySet<string>;
   /** Providers the forced repair failed — see `EnrichmentRunSpec.failedProviderErrors`. */
   failedProviderErrors?: ReadonlyMap<string, unknown>;
+  /** See `EnrichmentRunSpec.statsRefreshDeferred`. */
+  statsRefreshDeferred?: boolean;
 }): EnrichmentRunSpec {
   const { languages, ...rest } = input;
   return { ...rest, crossPass: false, scope: { kind: "wholeCorpus", languages } };
@@ -128,6 +140,8 @@ export function finalizeOnlyRunSpec(input: {
   collection: PhysicalCollectionName;
   /** A `--force-enrichments` sync leg's run providers (bd tea-rags-mcp-b4drg); omitted means every provider. */
   onlyProviderKeys?: readonly string[];
+  /** See `EnrichmentRunSpec.statsRefreshDeferred`. */
+  statsRefreshDeferred?: boolean;
 }): EnrichmentRunSpec {
   return { ...input, crossPass: false, fileCount: 0, scope: { kind: "subset", languages: ALL_LANGUAGES } };
 }

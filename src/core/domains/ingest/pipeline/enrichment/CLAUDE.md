@@ -185,11 +185,13 @@
   parsed), the run earns a spare worker (next bullet), and
   `CODEGRAPH_PASS1_FANOUT` is not `0`. The dispatcher — not the provider — owns
   the per-run "already extracted" set, reset from `coordinator.beginRun` via
-  `executor.beginRun`. Why: the file phase batches CHUNKS and a recompute reads
-  them back in scroll order, so one file's chunks are scattered across many
-  batches; the provider's own `extracted` guard used to absorb that redundancy
-  AFTER the parse, and once the parse moved off-thread, dedup had to move BEFORE
-  dispatch or the same file is parsed once per batch it appears in.
+  `executor.beginRun` — and from `runRepairPass`, which dispatches before any
+  run is open, via `executor.beginRepairDispatch`. Why: the file phase batches
+  CHUNKS and a recompute reads them back in scroll order, so one file's chunks
+  are scattered across many batches; the provider's own `extracted` guard used
+  to absorb that redundancy AFTER the parse, and once the parse moved
+  off-thread, dedup had to move BEFORE dispatch or the same file is parsed once
+  per batch it appears in.
 - **A mixed-language run that DECLARED its files is served by one pinned worker
   per language partition — and every partition absorbs every file.** A provider
   opts in with `workerDescriptor.languageAffinity` (codegraph does, in
@@ -229,14 +231,15 @@
   passes `WorkerDispatchPool`'s `spawnOnDemand`; the chunker stays eager), and a
   run takes
   `clamp(ceil(files / INGEST_TUNE_ENRICHMENT_FILES_PER_THREAD), 1, poolSize)`
-  extraction threads from the `fileCount` that reached `executor.beginRun` — an
-  UNCOUNTED run (0/undefined) keeps the full width, since "not counted" is not
-  evidence of "small". Why: on ugnest (234 Python files, pass 1 = 1.10 s) a pool
-  of 4 carried 115 MB more than a pool of 1 at RECOMPUTE_SCROLL and 245 MB more
-  at ALL_COMPLETE, for three threads that corpus cannot keep busy; an isolate
-  plus its module load costs ~200 ms and only earns it at ~400 files. Large
-  corpora are untouched — taxdome's ~19,000 hit the ceiling on the first
-  comparison.
+  extraction threads from the `fileCount` that reached `executor.beginRun` (a
+  store repair: its own, through `executor.beginRepairDispatch`, or it inherits
+  the previous run's width — bd tea-rags-mcp-pb435) — an UNCOUNTED run
+  (0/undefined) keeps the full width, since "not counted" is not evidence of
+  "small". Why: on ugnest (234 Python files, pass 1 = 1.10 s) a pool of 4
+  carried 115 MB more than a pool of 1 at RECOMPUTE_SCROLL and 245 MB more at
+  ALL_COMPLETE, for three threads that corpus cannot keep busy; an isolate plus
+  its module load costs ~200 ms and only earns it at ~400 files. Large corpora
+  are untouched — taxdome's ~19,000 hit the ceiling on the first comparison.
 - **With the liveness timeout off, a per-thread HEAP CEILING is the only bound
   on a runaway provider** — `ENRICHMENT_WORKER_MEMORY_LIMIT_MB`, default 6144
   (raised from 2048 once the whole-project `ts.Program` strategy put the

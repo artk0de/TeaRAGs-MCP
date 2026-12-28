@@ -400,6 +400,8 @@ export abstract class BaseIndexingPipeline {
      * `--force-enrichments` sync leg narrows it (bd tea-rags-mcp-b4drg).
      */
     onlyProviderKeys?: readonly string[],
+    /** Set by the same sync leg — see `EnrichmentRunSpec.statsRefreshDeferred` (bd tea-rags-mcp-pb435). */
+    statsRefreshDeferred?: boolean,
   ): ProcessingContext {
     const chunkerPool = this.createChunkerPool(chunkSizeOverride, absolutePath);
     const chunkPipeline = this.createChunkPipeline(physicalCollectionName);
@@ -415,6 +417,7 @@ export abstract class BaseIndexingPipeline {
       ignoreFilter: scanner.getIgnoreFilter(),
       contentHashes,
       ...(onlyProviderKeys ? { onlyProviderKeys } : {}),
+      ...(statsRefreshDeferred ? { statsRefreshDeferred } : {}),
     });
     pipelineLog.addStageTime("codegraph-init", Date.now() - codegraphInitStart);
     chunkPipeline.start();
