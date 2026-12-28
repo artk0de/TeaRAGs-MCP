@@ -31,8 +31,8 @@ try {
 }
 ```
 
-`DaemonLock` creates the file exclusively, writes the pid into it and removes a
-lock left by a dead process.
+`DaemonLock` creates the file exclusively, writes the pid into it and takes over
+a lock left by a dead process. `release` removes only its own file.
 
 - After you get the lock, look again: the previous holder may have done the work
   while you waited.
@@ -51,6 +51,13 @@ A short synchronous read-change-write of a shared file: see
 `commitRegistryChange`
 (`src/core/domains/maintenance/registry/registry-file.ts`).
 
+Never judge a lock stale and then unlink it by path: another process may have
+replaced it in between, and both then hold it. A lock of your own removes a
+stale file through `reclaimAbandonedLock`
+(`src/core/adapters/filesystem/pid-lock-record.ts`), which judges it again under
+a marker. Keep the bare pid in the files of `DaemonLock` and
+`withLlamaServerPoolLock`: older builds on the same machine parse only that.
+
 An index run has its own lock with a heartbeat,
 `src/core/domains/ingest/infra/collection-indexing-lock.ts`. Do not add another.
 
@@ -58,10 +65,13 @@ An index run has its own lock with a heartbeat,
 
 A process killed between taking and releasing the lock left the file forever.
 Nobody started the daemon after that, and each graph call failed until the file
-was deleted by hand (`7c5754fbf`). Without the lock two daemons started and the
-second held the database file; each run stalled for 60 s (bd
-tea-rags-mcp-imgjx).
+was deleted by hand (`7c5754fbf`). The first takeover removed the file by path,
+and of two waiters that saw the same dead holder both got the lock (bd
+tea-rags-mcp-k27er). Without the lock two daemons started and the second held
+the database file; each run stalled for 60 s (bd tea-rags-mcp-imgjx).
 
 ## Verify
 
 Create a lock file with the pid of a finished process and expect a takeover.
+Then let a rival take the lock over right after the liveness check and expect
+one holder.

@@ -1,5 +1,6 @@
-import { closeSync, existsSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 
+import { readLockRecord, reclaimAbandonedLock } from "../../filesystem/pid-lock-record.js";
 import { isPidAlive } from "../../process-tree/pid-liveness.js";
 
 /**
@@ -16,8 +17,9 @@ const LOCK_RETRY_INTERVAL_MS = 5;
 
 /**
  * Failed attempts in a row with no lock file present that mean it cannot be
- * created here (read-only or missing directory). A holder that released
- * between the attempt and the look accounts for one, not for several.
+ * created here (read-only or missing directory). An attempt refused because the
+ * file existed is not one of them: under contention the file changes hands at
+ * every attempt, and is often gone by the time of the look.
  */
 const UNCREATABLE_LOCK_ATTEMPTS = 3;
 
@@ -31,9 +33,15 @@ const UNCREATABLE_LOCK_ATTEMPTS = 3;
  * file forever, and every later `ensureCodegraphDaemon` takes its "another
  * process is spawning" branch — so nobody spawns the daemon and every codegraph
  * call fails with ENOENT on the socket until the file is removed by hand.
+ *
+ * The content stays a bare pid: an older build running beside this one parses
+ * only that (it would steal any other content after the grace window), and
+ * `claimDaemonOwnership` reads the owner's pid from the same file.
  */
 export class DaemonLock {
   private readonly activeLocks = new Map<number, string>();
+  /** The last failed create met an existing lock file, so the path is creatable. */
+  private lastCreateFoundLock = false;
 
   /**
    * Try to acquire an exclusive lock.
@@ -41,18 +49,19 @@ export class DaemonLock {
    *
    * A lock whose recorded holder is dead (or which predates the grace window
    * with no readable pid) is abandoned: it is removed and re-created under this
-   * process. Two processes may reach that conclusion together — the one that
-   * loses the re-create gets null, which is the same answer it would have got
-   * from a legitimately held lock.
+   * process. Two processes may reach that conclusion together, so the removal
+   * judges the lock again under a reclaim marker (`reclaimAbandonedLock`). The
+   * one that meets the other's marker or loses the re-create gets null, which is
+   * the same answer it would have got from a legitimately held lock.
    */
   acquire(lockPath: string): { fd: number } | null {
     const fd = this.tryCreate(lockPath);
     if (fd !== null) return { fd };
     if (!isAbandoned(lockPath)) return null;
     try {
-      unlinkSync(lockPath);
+      if (!reclaimAbandonedLock(lockPath, () => isAbandoned(lockPath))) return null;
     } catch {
-      return null; // another process cleared it first; it owns the retry
+      return null; // the directory refuses the marker or the removal
     }
     const stolen = this.tryCreate(lockPath);
     return stolen === null ? null : { fd: stolen };
@@ -70,7 +79,7 @@ export class DaemonLock {
     for (;;) {
       const lock = this.acquire(lockPath);
       if (lock || [...this.activeLocks.values()].includes(lockPath)) return lock;
-      absentAttempts = this.isHeld(lockPath) ? 0 : absentAttempts + 1;
+      absentAttempts = this.isHeld(lockPath) || this.lastCreateFoundLock ? 0 : absentAttempts + 1;
       if (absentAttempts >= UNCREATABLE_LOCK_ATTEMPTS || Date.now() >= deadline) return null;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_RETRY_INTERVAL_MS);
     }
@@ -85,7 +94,8 @@ export class DaemonLock {
     let fd: number;
     try {
       fd = openSync(lockPath, "wx");
-    } catch {
+    } catch (error) {
+      this.lastCreateFoundLock = (error as NodeJS.ErrnoException).code === "EEXIST";
       return null;
     }
     try {
@@ -103,21 +113,21 @@ export class DaemonLock {
     return fd;
   }
 
-  /** Release the lock: close fd and remove lock file. */
+  /** Release the lock: remove its file, unless that is another holder's by now, and close fd. */
   release(fd: number): void {
     const lockPath = this.activeLocks.get(fd);
-    try {
-      closeSync(fd);
-    } catch {
-      /* ignore */
-    }
     if (lockPath) {
       try {
-        unlinkSync(lockPath);
+        if (isOpenFileAt(lockPath, fd)) unlinkSync(lockPath);
       } catch {
         /* ignore */
       }
       this.activeLocks.delete(fd);
+    }
+    try {
+      closeSync(fd);
+    } catch {
+      /* ignore */
     }
   }
 
@@ -128,6 +138,17 @@ export class DaemonLock {
 }
 
 /**
+ * Whether `path` still names the file open as `fd`. The pid inside cannot tell:
+ * several `DaemonLock`s live in one process. The inode can, because it is not
+ * reused while the file is open.
+ */
+function isOpenFileAt(path: string, fd: number): boolean {
+  const opened = fstatSync(fd);
+  const current = statSync(path);
+  return opened.ino === current.ino && opened.dev === current.dev;
+}
+
+/**
  * Whether an existing lock file belongs to nobody. Decided from the recorded
  * pid when there is one; otherwise from age, which is the only evidence left.
  * A file that vanished between the failed create and this read is NOT reported
@@ -135,15 +156,10 @@ export class DaemonLock {
  * whoever created it next.
  */
 function isAbandoned(lockPath: string): boolean {
-  let raw: string;
   try {
-    raw = readFileSync(lockPath, "utf-8").trim();
-  } catch {
-    return false;
-  }
-  const pid = parseInt(raw, 10);
-  if (Number.isFinite(pid) && pid > 0) return !isPidAlive(pid);
-  try {
+    const record = readLockRecord(lockPath);
+    if (record.kind === "missing") return false;
+    if (record.kind === "pid") return !isPidAlive(record.pid);
     return Date.now() - statSync(lockPath).mtimeMs > STALE_LOCK_GRACE_MS;
   } catch {
     return false;

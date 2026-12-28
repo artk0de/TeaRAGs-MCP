@@ -5,12 +5,15 @@
  * Per-model lock around starting a managed llama-server pool, so two tea-rags
  * processes never bench or spawn the same model at once. The lock is a file
  * created exclusively (`wx`) holding the holder's pid; a holder that died
- * leaves a stale file, which the next caller removes and takes over.
+ * leaves a stale file, which the next caller removes and takes over. The content
+ * stays a bare pid: an older build running beside this one takes anything else
+ * for a live holder and would never clear a dead one.
  */
 
-import { mkdir, open, readFile, unlink } from "node:fs/promises";
+import { mkdir, open } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
+import { readLockRecord, reclaimAbandonedLock, removeLockRecord } from "../../filesystem/pid-lock-record.js";
 import { LlamaServerPoolLockTimeoutError } from "./errors.js";
 import { logFileSlug } from "./llama-server-pools.js";
 import { llamaServerPoolsDir } from "./pool-registry.js";
@@ -53,33 +56,26 @@ async function tryCreateLock(path: string, pid: number): Promise<boolean> {
  * The holder's pid; `undefined` when the lock vanished meanwhile. A file whose
  * pid is not written yet reads as `NaN` and counts as a live holder.
  */
-async function readHolderPid(path: string): Promise<number | undefined> {
-  try {
-    return Number.parseInt(await readFile(path, "utf8"), 10);
-  } catch (error) {
-    if (isErrno(error, "ENOENT")) return undefined;
-    throw error;
-  }
+function readHolderPid(path: string): number | undefined {
+  const record = readLockRecord(path);
+  if (record.kind === "missing") return undefined;
+  return record.kind === "pid" ? record.pid : NaN;
 }
 
-async function unlinkIfPresent(path: string): Promise<void> {
-  try {
-    await unlink(path);
-  } catch (error) {
-    if (!isErrno(error, "ENOENT")) throw error;
-  }
-}
-
-/** Remove the lock only while it still names us — a stale-lock takeover may have replaced it. */
-async function releaseLock(path: string, pid: number): Promise<void> {
-  if ((await readHolderPid(path)) === pid) await unlinkIfPresent(path);
+/**
+ * Remove the lock only while it still names us. Nothing replaces it between the
+ * two steps: a takeover needs our pid dead, and a second caller in this process
+ * waits like any other.
+ */
+function releaseLock(path: string, pid: number): void {
+  if (readHolderPid(path) === pid) removeLockRecord(path);
 }
 
 /**
  * Run `body` while holding `model`'s pool lock. A dead holder's lock is taken
- * over at once; a live holder is polled every `pollMs` until `timeoutMs`, then
- * `LlamaServerPoolLockTimeoutError`. The lock is released whether `body`
- * resolves or throws.
+ * over at once; a live holder, or another process in the middle of a takeover, is
+ * polled every `pollMs` until `timeoutMs`, then `LlamaServerPoolLockTimeoutError`.
+ * The lock is released whether `body` resolves or throws.
  */
 export async function withLlamaServerPoolLock<T>(
   dataDir: string,
@@ -91,19 +87,20 @@ export async function withLlamaServerPoolLock<T>(
   const path = llamaServerPoolLockPath(dataDir, model);
   await mkdir(dirname(path), { recursive: true });
   const deadline = deps.now() + o.timeoutMs;
+  const isAbandoned = (): boolean => {
+    const pid = readHolderPid(path);
+    return pid !== undefined && !Number.isNaN(pid) && !deps.isAlive(pid);
+  };
   while (!(await tryCreateLock(path, deps.pid))) {
-    const holderPid = await readHolderPid(path);
+    const holderPid = readHolderPid(path);
     if (holderPid === undefined) continue;
-    if (!Number.isNaN(holderPid) && !deps.isAlive(holderPid)) {
-      await unlinkIfPresent(path);
-      continue;
-    }
+    if (isAbandoned() && reclaimAbandonedLock(path, isAbandoned)) continue;
     if (deps.now() >= deadline) throw new LlamaServerPoolLockTimeoutError(model, holderPid, o.timeoutMs);
     await deps.sleep(o.pollMs ?? DEFAULT_POLL_MS);
   }
   try {
     return await body();
   } finally {
-    await releaseLock(path, deps.pid);
+    releaseLock(path, deps.pid);
   }
 }
