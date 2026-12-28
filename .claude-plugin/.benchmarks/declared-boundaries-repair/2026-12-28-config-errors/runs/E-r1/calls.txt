@@ -1,0 +1,4 @@
+Bash {"command": "git diff; git status --short -uall; cat .tea-rags/collections.yml; git ls-files; cat package.json .gitignore", "description": "Show uncommitted changes and project files"}
+ToolSearch {"query": "select:mcp__tea-rags__review_changes,mcp__tea-rags__get_callers"}
+mcp__tea-rags__review_changes {"project": "invoice-docs", "path": "/private/tmp/bnd-e-evalce/invoice-docs", "changes": {}}
+Bash {"command": "cat .tea-rags/boundaries.yml; echo; cat -n src/domain/invoice.ts; cat -n src/infrastructure/invoice-store.ts; ls -laR . -I .git 2>/dev/null | head -5; ls -la . docs .tea-rags", "description": "Show boundaries config, sources, and directory listings"}

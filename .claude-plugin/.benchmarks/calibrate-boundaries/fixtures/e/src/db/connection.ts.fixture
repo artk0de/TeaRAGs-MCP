@@ -1,0 +1,4 @@
+export const query = async (sql: string, args: unknown[] = []): Promise<Record<string, unknown>[]> => {
+  const answer = await fetch("http://db.example.invalid", { method: "POST", body: JSON.stringify({ sql, args }) });
+  return (await answer.json()) as Record<string, unknown>[];
+};

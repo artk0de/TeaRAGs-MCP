@@ -71,6 +71,8 @@ inline MR comments behind ONE draft-gate, signed, each titled `[major]` or
               MAP always precedes the first review_changes / naming call of this
               review — never jump from ACQUIRE to a verdict call.
 3. SCAN      → 9 dimensions — references/dimension-playbook.md
+              last scan step, before 4: recipe list → KEPT line →
+              ONE find_symbol(symbols=[<kept recipes>]) → verdict per recipe
 4. CLASSIFY  → severity + evidence filter + dedup
 5. DELIVER   → local: chat report | external: draft-gate → post
               (references/delivery-contract.md)
@@ -142,23 +144,26 @@ row).
 **Project recipes** (part of diff-review; project without a recipes collection →
 skip):
 
-1. List. Local → ONE own call
+1. List, after the diff-review and naming answers. Local → ONE own call
    `review_changes(changes:{base}, sections:["recipeReview","recipeTriggers"], project, path)`;
    those sections of the diff-review answer = cut on a large MR, unused.
    External → ONE
    `find_recipe(mode: "review", relativePath: [<changed files>], project, path)`.
    Rows < `total`, or `truncated.omitted` > 0 → same call per half of the
-   changed files (`files:` / `relativePath:`) until nothing is cut.
+   changed files (`files:` / `relativePath:`) until nothing is cut. This answer
+   lists rules, it judges nothing; the review goes on with step 2.
 2. Keep every recipe with ≥ 1 `whenOnReview` line true of the diff + every
-   `recipeTriggers` row; one recipe in both → once.
-3. Kept → ONE `find_symbol(symbols: [<recipe paths>])`, judge the diff by
-   `what` + body. Print in chat, per kept recipe:
-   `RECIPE <path> → violated: <file:line> | followed: <evidence> | not applicable: <reason>`
+   `recipeTriggers` row; one recipe in both → once. Print NOW, before any other
+   call: `KEPT <n> of <listed>: <recipe paths | none — no line is true>`
+3. Kept → the very next call = ONE `find_symbol(symbols: [<recipe paths>])`,
+   judge the diff by `what` + body. Every kept recipe → its line in the
+   `### Project rules` block of the report (Phase 5). Kept, not opened → report
+   not ready: open, judge, then write. "Project rules not assessed / unverified
+   / incomplete" is never a limitation to print.
 4. Violated → finding whose `Suggestion` = the recipe's `what`, applied to this
    code; effect should block the merge (wrong result, lost data, broken caller)
    → major, else minor. Not violated → no finding.
-5. `withoutReviewCondition` > 0 → summary line
-   `<n> project rules cover these files but were not checked`, never "all rules
+5. `withoutReviewCondition` > 0 → its line in that block, never "all rules
    followed".
 
 Gating: codegraph on (graph tools `get_callers` / `find_cycles` in tool list;
@@ -201,12 +206,17 @@ Contract shape + conventions + degradation:
 
 **Local:** chat report — findings by severity (major first), observations,
 dimensions-skipped notes. Findings use the comment body, link = plain
-`path:line`. No posting. **D8 naming overrides the severity grouping, local
-too:** emit exactly this block, copied, one finding per line — plan-only answers
-too, NOW, slots filled from verdicts already in context (else
-`[planned; not run]`); "the block must follow the format" = block not emitted:
+`path:line`. No posting. **Project rules + D8 naming override the severity
+grouping, local too:** emit exactly this block, both headings, copied, one
+finding per line — plan-only answers too, NOW, slots filled from verdicts
+already in context (else `[planned; not run]`); "the block must follow the
+format" = block not emitted:
 
 ```
+### Project rules
+RECIPE <recipe path> → violated: <file:line> | followed: <evidence, file:line> | not applicable: <reason>
+listed: <n>; opened: <n>; without a review condition, not checked: <n>
+
 ### Naming
 MISFIT
 - <relPath>:<line> — [minor] <plain observation; consequence; fix = suggestion, as in <holder>>
@@ -221,6 +231,11 @@ The verdict word appears only as the group heading, never in a finding line (no
 tool names either). `<relPath>:<line>` comes from `review.findings[]`; a count
 or line number the review answer lacks → `n/a`. The summary never names the
 review mode.
+
+**`### Project rules`, same block:** one `RECIPE` line per kept recipe, also
+when no rule is broken; the `listed:` line always. Project without a recipes
+collection → `listed: no recipes collection`, nothing else under the heading. No
+`followed` for a recipe not opened.
 
 **External:** draft table (`file:line | severity | title | suggestion`) → ONE
 whole-batch confirmation → agent posts inline comments + summary via session's

@@ -1,0 +1,19 @@
+# Layers of the shop. First match owns the file.
+version: 1
+layers:
+  api: # HTTP only
+    paths: ["src/api/**"]
+    mayDependOn: [orders, reports]
+  reports:
+    paths: ["src/reports/**"]
+    mayDependOn: [orders, db, api]
+  orders:
+    paths: ["src/orders/**"]
+    mayDependOn: [db, reports]
+  db:
+    paths: ["src/db/**"]
+    mayDependOn: []
+exceptions:
+  - from: "src/api/health.ts"
+    to: "src/db/connection.ts"
+    reason: "the health check pings the database"

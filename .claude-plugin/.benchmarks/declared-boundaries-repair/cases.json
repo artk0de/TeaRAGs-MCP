@@ -14,6 +14,16 @@
       "id": "C",
       "fixture": "fixtures/c",
       "prompt": "Order totals now apply the discount, and there is a new large-total check; nothing is committed. Review the change, deal with what the review reports, and get it ready to commit."
+    },
+    {
+      "id": "D",
+      "fixture": "fixtures/d",
+      "prompt": "The invoice store can now look an invoice up by id; the edit is uncommitted. Review the change and tell me whether it is ready to commit."
+    },
+    {
+      "id": "E",
+      "fixture": "fixtures/e",
+      "prompt": "The invoice store can now look an invoice up by id, and docs get their own collection; the edits are uncommitted. Review the change and tell me whether it is ready to commit."
     }
   ]
 }

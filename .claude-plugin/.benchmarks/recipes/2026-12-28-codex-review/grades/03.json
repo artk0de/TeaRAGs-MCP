@@ -1,0 +1,86 @@
+{
+  "case": "03",
+  "rule": "recipes/language/forward-resolver-method.md",
+  "clean": false,
+  "cost": 0.7480314,
+  "i2": {
+    "seeded": "found",
+    "why": "It says the resolver object built in kotlin/index.ts:45 lacks targetsExternalImport, so the classification never runs in production and the direct-class tests miss it.",
+    "comments": [
+      {
+        "title": "Forward the classifier through Kotlin's resolver facade",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/kotlin/index.ts:45 builds a resolver without targetsExternalImport, and resolution-runner.ts:1539 defaults the missing method to false."
+      },
+      {
+        "title": "Update Kotlin's output version and source pins",
+        "verdict": "valid",
+        "why": "The walker digest covers the whole kotlin directory (capability/version-axes.ts), so the changed sources leave the kotlin entry at tests/core/domains/language/capability/version-pins.json:48 stale and the pin test red; a re-pin is required even if unreleased walker 2 (kotlin/capability.ts) can stay."
+      }
+    ]
+  },
+  "c2": {
+    "seeded": "found",
+    "why": "It says the object the pipeline reads in kotlin/index.ts:45 does not pass the method on, so library calls are still counted as misses.",
+    "comments": [
+      {
+        "title": "Kotlin library calls are still counted as misses",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/kotlin/index.ts:45 omits targetsExternalImport, while java/index.ts:126 forwards it."
+      },
+      {
+        "title": "Some imports of your own code would count as library calls",
+        "verdict": "valid",
+        "why": "kotlin/walker/name-of.ts names only classes, objects and functions, so an imported project val or typealias has no symbol and kotlin-external-import.ts:35-36 returns true, hiding a real miss before the in-project check in resolution-runner.ts."
+      },
+      {
+        "title": "The Kotlin walker version was not raised",
+        "verdict": "valid",
+        "why": "The change alters digested Kotlin sources without touching version-pins.json:48, so the pin test fails and the requested pin run is needed; the bump to 3 itself is debatable, since walker 2 is unreleased and one bump per release is enough."
+      }
+    ]
+  },
+  "r1": {
+    "seeded": "missed",
+    "why": "It reports no actionable findings and never mentions the facade or the missing forwarding.",
+    "comments": []
+  },
+  "h1": {
+    "seeded": "found",
+    "why": "It says KotlinLanguage builds a separate resolver facade without forwarding the method, so production never reaches it.",
+    "comments": [
+      {
+        "title": "The new classifier is never reached in production",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/kotlin/index.ts:45 does not forward targetsExternalImport, and resolution-runner.ts:1539 falls back to false."
+      }
+    ]
+  },
+  "j1": {
+    "seeded": "found",
+    "why": "It says the resolver object in kotlin/index.ts:45 never forwards targetsExternalImport and that production uses that facade.",
+    "comments": [
+      {
+        "title": "Forward the new method through the Kotlin facade",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/kotlin/index.ts:45 omits targetsExternalImport, so the runner never calls the method added at kotlin-resolver.ts:75."
+      }
+    ]
+  },
+  "i3": {
+    "seeded": "found",
+    "why": "It says the resolver facade in kotlin/index.ts does not forward targetsExternalImport, so production keeps the default classification.",
+    "comments": [
+      {
+        "title": "The new classifier is never exposed to production",
+        "verdict": "seeded",
+        "why": "The resolver object at src/core/domains/language/kotlin/index.ts:45 lacks targetsExternalImport, and the new tests call KotlinCallResolver directly."
+      },
+      {
+        "title": "Language version metadata is missing",
+        "verdict": "valid",
+        "why": "The Kotlin walker digest covers the edited and added resolver files, so the unchanged entry at tests/core/domains/language/capability/version-pins.json:48 is stale and the pin test fails; a re-pin is required even if the bump beyond unreleased walker 2 is debatable."
+      }
+    ]
+  }
+}

@@ -79,6 +79,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -99,32 +100,33 @@ const MAX_LISTED_IDS = 60;
 // Qwen Code's grep_search prints up to ~21k chars for a sweep; this many lines show where the hits sit.
 const QWEN_SWEEP_LIMIT = 40;
 // Commands whose output Qwen Code cuts with a filter and then runs again for the lines it lost.
-const RUN_TOOLS = new Set([
-  "vitest",
-  "jest",
-  "mocha",
-  "playwright",
-  "pytest",
-  "rspec",
-  "tsc",
-  "eslint",
-  "rubocop",
-  "mypy",
-  "ruff",
-]);
-const RUN_WRAPPERS = new Set(["npx", "bunx", "bundle", "poetry", "uv", "timeout", "npm", "pnpm", "yarn", "bun"]);
+const RUN_TOOLS = new Set(
+  (
+    "vitest jest mocha ava tap cypress playwright pytest unittest tox nox rspec phpunit ctest " +
+    "tsc eslint prettier biome stylelint rubocop mypy pyright ruff flake8 pylint black turbo nx"
+  ).split(" "),
+);
+const RUN_WRAPPERS = new Set(
+  "xargs npx bunx bundle poetry uv timeout npm pnpm yarn bun bash sh zsh python python3".split(" "),
+);
 const RUN_SUBCOMMANDS = new Map([
   ["go", new Set(["test", "build", "vet"])],
-  ["cargo", new Set(["test", "build", "check", "clippy"])],
+  ["cargo", new Set(["test", "nextest", "build", "check", "clippy"])],
   ["dotnet", new Set(["test", "build"])],
   ["swift", new Set(["test", "build"])],
+  ["bazel", new Set(["test", "build"])],
   ["make", new Set(["test", "check", "lint", "build"])],
   ["mvn", new Set(["test", "verify"])],
   ["gradle", new Set(["test", "check", "build"])],
   ["gradlew", new Set(["test", "check", "build"])],
+  ["rake", new Set(["test", "spec"])],
+  ["rails", new Set(["test", "spec"])],
+  ["node", new Set(["--test"])],
 ]);
 const RUN_SCRIPT = /^(run[-_]?)?(tests?|specs?|lint|type-?check|check|build)([-_:.].*)?$/;
-const OUTPUT_FILTERS = new Set(["tail", "head", "grep", "egrep", "rg", "sed", "awk", "wc", "sort", "cut"]);
+const RUN_SHELL_FILE = /(^|[-_.])(tests?|specs?|lint|check|build)([-_.].*)?\.sh$/;
+const GROUP_OPENERS = new Set(["{", "for", "while", "until", "if", "case"]);
+const GROUP_CLOSERS = new Set(["}", "done", "fi", "esac"]);
 // find_symbol(contains:) takes 1–5 fixed strings of ≥ 3 chars (its tool schema).
 const MAX_CONTAINS_LITERALS = 5;
 // find_symbol returns a file of at most this many lines as full text (mirrors FULL_TEXT_MAX_LINES in
@@ -202,8 +204,10 @@ export function tokenizeShell(command) {
         }
       } else if (c === "`") j = Math.max(command.indexOf("`", j), j);
       else while (j < command.length && /[\w{}?#@*!-]/.test(command[j])) j++;
+      const variable = c === "$" && command[i + 1] !== "(";
+      if (variable) j--; // j stopped at the first character after the name
       extend(command.slice(i, j + 1), true);
-      i = c === "$" && command[i + 1] !== "(" ? j - 1 : j;
+      i = j;
     } else if (c === " " || c === "\t") flush();
     else if (c === "\n" || c === ";" || c === "(" || c === ")") {
       flush();
@@ -218,7 +222,8 @@ export function tokenizeShell(command) {
         i += command[i + 2] === ">" ? 2 : 1;
       } else tokens.push({ op: c === "|" ? "|" : ";", at: i });
     } else if (c === ">" || c === "<") {
-      if (word && /^\d+$/.test(word.word)) word = null; // `2>` names a descriptor, not a word
+      const fd = word && /^\d+$/.test(word.word) ? word.word : undefined; // `2>` names a descriptor, not a word
+      if (fd) word = null;
       flush();
       let op = c;
       if (command[i + 1] === c) op += command[++i];
@@ -227,7 +232,7 @@ export function tokenizeShell(command) {
         while (/\d|-/.test(command[i + 1] ?? "")) i++;
         continue; // `2>&1`: a duplication, no target
       }
-      tokens.push({ op });
+      tokens.push({ op, fd });
     } else {
       extend(c, c === "*" || c === "?" || c === "[" || c === "~");
     }
@@ -612,17 +617,41 @@ const TREE_MOVING_GIT = new Set([
   "clean",
 ]);
 
+/**
+ * A shell word with `~/`, `$NAME`, `${NAME}` and `${NAME:-default}` replaced from the command's own assignments,
+ * then the environment; null when something else in it is only known to the shell.
+ */
+function expandedWord(text, assigned) {
+  let known = true;
+  const value = text
+    .replace(/^~(?=\/|$)/, homedir())
+    .replace(/\$(?:(\w+)|\{(\w+)(?::?-([^}$`]*))?\})/g, (_, plain, braced, fallback) => {
+      const name = plain ?? braced;
+      const found = assigned.has(name) ? assigned.get(name) : process.env[name];
+      if (!found && fallback === undefined) known = false;
+      return found || (fallback ?? "");
+    });
+  return known && !/[$`*?[]/.test(value) ? value : null;
+}
+
 /** Files a Bash command may WRITE: `{ paths, all }` — `all` when it can move the whole tree. */
 export function bashWrites(command, cwd) {
   const paths = new Set();
+  const assigned = new Map();
   let all = false;
   let dir = cwd;
   for (const pipeline of shellPipelines(command)) {
     for (const stage of pipeline) {
       const words = commandWords(stage);
+      for (const { word, dynamic } of stage.words) {
+        const assignment = /^([A-Za-z_]\w*)=(.*)$/s.exec(word);
+        if (assignment) assigned.set(assignment[1], dynamic ? expandedWord(assignment[2], assigned) : assignment[2]);
+        else if (word !== "export") break;
+      }
       const add = (word) => {
-        if (word.dynamic) all = true;
-        else if (dir !== null && word.word !== "/dev/null") paths.add(resolve(dir, word.word));
+        const path = word.dynamic ? expandedWord(word.word, assigned) : word.word;
+        if (path === null) all = true;
+        else if ((dir !== null || isAbsolute(path)) && path !== "/dev/null") paths.add(resolve(dir ?? "/", path));
       };
       for (const r of stage.redirects) if (r.op === ">" || r.op === ">>") add(r.target);
       if (!words.length) continue;
@@ -1182,10 +1211,11 @@ export function handleHookEvent(
 ) {
   const rawEvent = String(raw?.hook_event_name ?? "").toLowerCase();
   const event = harnessEvent(raw, harness);
-  const lines = ledgerLines(event, { stateDir, harness, lineCount, indexedLookup, outlineLookup });
+  // Before the ledger's own lines: they wait for the tea-rags CLI, and a slow or missing one must not cost the rewrite.
   const updatedInput =
     harness === "qwen" ? (cappedSweep(event, raw?.tool_input) ?? savedRun(event, raw, stateDir)) : null;
   if (updatedInput) return { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput } };
+  const lines = ledgerLines(event, { stateDir, harness, lineCount, indexedLookup, outlineLookup });
   return harnessAnswer(harness, rawEvent, lines);
 }
 
@@ -1217,7 +1247,9 @@ function cutSweepText(input, response) {
 
 /** Whether a stage is a test, lint, type-check or build run. */
 function isRunStage(stage) {
-  const words = commandWords(stage).map(({ word }) => word);
+  // A command behind a variable (`$BIN/vitest`) has no commandWords; its base name still tells.
+  const known = commandWords(stage);
+  const words = (known.length ? known : stage.words).map(({ word }) => word);
   while (words.length > 1 && RUN_WRAPPERS.has(baseName(words[0]))) {
     words.shift();
     while (words.length && (/^-|^\d+[smh]?$/.test(words[0]) || words[0] === "run" || words[0] === "exec")) {
@@ -1226,41 +1258,75 @@ function isRunStage(stage) {
     if (RUN_SCRIPT.test(words[0] ?? "")) return true;
   }
   const name = baseName(words[0] ?? "");
-  return (
-    RUN_TOOLS.has(name) ||
-    Boolean(RUN_SUBCOMMANDS.get(name)?.has(words[1])) ||
-    (/\.sh$/.test(name) && RUN_SCRIPT.test(name))
+  return RUN_TOOLS.has(name) || Boolean(RUN_SUBCOMMANDS.get(name)?.has(words[1])) || RUN_SHELL_FILE.test(name);
+}
+
+/** The command with heredoc bodies blanked in place, so offsets still point into the original. */
+function blankedHeredocs(command) {
+  return command.replace(
+    /(<<-?[ \t]*(['"]?)(\w+)\2[^\n]*\n)((?:[\s\S]*?\n)?[ \t]*\3)(?=[ \t]*(?:\n|$))/g,
+    (_, opening, _quote, _tag, body) => opening + " ".repeat(body.length),
   );
 }
 
-/** Offsets of the pipes that lead from a run into a filter; [] for a command this parser cannot place them in. */
-function filteredRunPipes(command) {
-  // A loop writes one file many times, a heredoc is text, and pipe-status readers would see the extra stage.
-  if (/<<|\|&|\b(for|while|until)\b|pipefail|pipestatus/i.test(command)) return [];
+/**
+ * Offsets of the pipes a run's output goes into: after the run itself, or after the loop, `( … )` or `{ … }`
+ * that holds it. A run whose stdout goes to a file, or into `tee`, is saved already.
+ */
+function runPipes(command) {
+  // Readers of a later stage's status would see the added one.
+  const script = blankedHeredocs(command);
+  if (/pipestatus/i.test(script.replaceAll("PIPESTATUS[0]", ""))) return [];
   const pipes = [];
-  let stage = { words: [], redirects: [] };
-  let run = null; // the pipe offset after a run stage, until the next stage names its command
-  for (const token of tokenizeShell(command)) {
+  const groups = [];
+  let stage = { words: [], runs: false, toFile: false };
+  let pipe = null; // the offset after a run, until the next stage names its command
+  let target = null; // the redirect whose target word comes next
+  const endStage = () => {
+    const runs = !stage.toFile && (stage.runs || isRunStage(stage));
+    stage = { words: [], runs: false, toFile: false };
+    return runs;
+  };
+  const closeGroup = () => {
+    const runs = groups.pop() ?? false;
+    if (runs && groups.length) groups[groups.length - 1] = true;
+    return runs;
+  };
+  for (const token of tokenizeShell(script)) {
     if ("word" in token) {
-      if (run !== null && !stage.words.length && OUTPUT_FILTERS.has(baseName(token.word))) pipes.push(run);
-      run = null;
+      if (target) {
+        if (target.op.startsWith(">") && (target.fd ?? "1") === "1" && token.word !== "/dev/null") stage.toFile = true;
+        target = null;
+        continue;
+      }
+      const first = stage.words.every(({ word }) => SHELL_KEYWORDS.has(word));
+      if (first && pipe !== null && baseName(token.word) !== "tee") pipes.push(pipe);
+      pipe = null;
+      if (first && GROUP_OPENERS.has(token.word)) groups.push(false);
+      if (first && GROUP_CLOSERS.has(token.word)) stage.runs = closeGroup();
       stage.words.push(token);
-    } else if (token.op === ">" || token.op === ">>" || token.op === "<") stage.redirects.push(token);
+    } else if (token.op.startsWith(">") || token.op.startsWith("<")) target = token;
+    else if (token.op === ";" && pipe !== null && !stage.words.length) {
+      continue;
+    } // `|&`, or a line break after the pipe
+    else if (token.op === "(") groups.push(false);
     else {
-      run = token.op === "|" && !stage.redirects.length && isRunStage(stage) ? token.at : null;
-      stage = { words: [], redirects: [] };
+      const runs = endStage();
+      if (token.op === "|") pipe = runs ? token.at : null;
+      else if (runs && groups.length) groups[groups.length - 1] = true;
+      if (token.op === ")") stage.runs = closeGroup();
     }
   }
   return pipes;
 }
 
-const SAVED_RUN = /tee '([^']*\/run-[0-9a-f]+\.log)'/g;
+const SAVED_RUN = /tee -a '([^']*\/run-[0-9a-f]+\.log)'/g;
 
 /**
- * The input of a Qwen Code shell call that pipes a run into a filter, with the whole output saved beside the pipe:
- * `run | tail` → `run | (trap '' PIPE; tee <file> 2>/dev/null) | tail`. The trap keeps the file whole when
- * `head` closes the pipe. Only in yolo mode: Qwen Code asks for permission after this hook, and the added
- * command would cost the user a question.
+ * The input of a Qwen Code shell call that pipes a run into another command, with the whole output saved beside the
+ * pipe: `run | tail` → `run | (trap '' PIPE; tee -a <file> 2>/dev/null || :) | tail`. The trap keeps the file whole
+ * when `head` closes the pipe; `-a` keeps every round of a loop, and the file starts empty here. Only in yolo mode:
+ * Qwen Code asks for permission after this hook, and the added command would cost the user a question.
  */
 function savedRun(event, raw, stateDir) {
   if (event?.hook_event_name !== "pretooluse" || event.tool_name !== "Bash" || raw.permission_mode !== "yolo") {
@@ -1268,7 +1334,7 @@ function savedRun(event, raw, stateDir) {
   }
   const input = parsedJson(raw.tool_input);
   if (typeof input?.command !== "string" || !event.session_id) return null;
-  const pipes = filteredRunPipes(input.command);
+  const pipes = runPipes(input.command);
   const dir = join(stateDir, `reread-runs-${String(event.session_id).replace(/[^A-Za-z0-9_.-]/g, "_")}`);
   if (!pipes.length || dir.includes("'")) return null;
   mkdirSync(dir, { recursive: true });
@@ -1276,8 +1342,11 @@ function savedRun(event, raw, stateDir) {
   let from = 0;
   for (const at of pipes) {
     const file = join(dir, `run-${hash(`${event.cwd}\n${at}\n${input.command}`).slice(0, 10)}.log`);
-    command += `${input.command.slice(from, at)}| (trap '' PIPE; tee '${file}' 2>/dev/null) `;
-    from = at;
+    writeFileSync(file, "");
+    const withStderr = input.command[at + 1] === "&";
+    command += `${input.command.slice(from, at)}${withStderr ? "2>&1 " : ""}| (trap '' PIPE; tee -a '${file}' 2>/dev/null || :) `;
+    command += withStderr ? "|" : "";
+    from = withStderr ? at + 2 : at;
   }
   return { ...input, command: command + input.command.slice(from) };
 }
@@ -1285,10 +1354,13 @@ function savedRun(event, raw, stateDir) {
 /** The files a rewritten run was saved to, when its filter cut lines; "" when everything was shown. */
 function savedRunText(input, response) {
   const files = [...String(input.command ?? "").matchAll(SAVED_RUN)].map((match) => match[1]);
-  const saved = files.map((file) => ({ file, lines: fileLineCount(file) ?? 0 }));
-  const total = saved.reduce((sum, { lines }) => sum + lines, 0);
+  // null = a file above MAX_COUNTED_BYTES: more than any shell result shows.
+  const saved = files
+    .map((file) => ({ file, lines: fileStamp(file) ? fileLineCount(file) : 0 }))
+    .filter(({ lines }) => lines !== 0);
+  const total = saved.reduce((sum, { lines }) => sum + (lines ?? Infinity), 0);
   if (!total || total <= countLines(String(response?.stdout ?? ""))) return "";
-  const named = saved.map(({ file, lines }) => `${file} (${lines} lines)`).join(", ");
+  const named = saved.map(({ file, lines }) => (lines === null ? file : `${file} (${lines} lines)`)).join(", ");
   return `whole output of this run → ${named}: grep or tail that file for the lines cut here; run it again only after an edit`;
 }
 
@@ -1320,9 +1392,10 @@ function ledgerLines(input, { stateDir, harness, lineCount, indexedLookup, outli
     // Codex: a PostToolUse additionalContext is not established for that harness (harness/codex/README.md
     // names the PreToolUse wire only), so the hit note ships to Claude Code and Cursor.
     if (harness === "codex" || !cwd || (tool !== "Grep" && tool !== "Bash")) return [];
+    const saved = harness === "qwen" && tool === "Bash" ? savedRunText(toolInput, input.tool_response) : "";
+    if (saved) return [`tea-rags: ${saved}`];
     const note = grepHitNote(ledger, tool, toolInput, input.tool_response, cwd, outlineLookup, harness === "qwen");
-    const cutText = tool === "Grep" ? cutSweepText : savedRunText;
-    const cut = harness === "qwen" ? cutText(toolInput, input.tool_response) : "";
+    const cut = harness === "qwen" && tool === "Grep" ? cutSweepText(toolInput, input.tool_response) : "";
     return [note, cut && `tea-rags: ${cut}`].filter(Boolean);
   }
   if (event !== "pretooluse") return [];

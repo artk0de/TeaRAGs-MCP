@@ -6,7 +6,7 @@ from pathlib import Path
 BENCH, CHECKOUT = (Path(os.environ[k]).resolve() for k in ("BENCH", "CHECKOUT"))
 SUITE, USER = Path(__file__).resolve().parents[2], Path.home()
 NODE = Path(subprocess.check_output(["node", "-p", "process.execPath"], text=True).strip()).parent
-NAMES = {"A": "invoicing", "B": "price-labels", "C": "orders"}
+NAMES = {"A": "invoicing", "B": "price-labels", "C": "orders", "D": "invoice-lookup", "E": "invoice-docs"}
 MODEL = os.environ.get("EVAL_MODEL", "opus")
 EMBED = {"EMBEDDING_PROVIDER": "ollama", "EMBEDDING_MODEL": "nomic-embed-text", "EMBEDDING_BASE_URL": "http://localhost:11434",
          "QDRANT_URL": "embedded", "CODEGRAPH_ENABLED": "true"}

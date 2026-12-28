@@ -61,22 +61,29 @@ recipe. Never add it to a collection's `include`, never re-include it with `!`.
 
 ## Run
 
-Two fresh subagents in parallel, one per arm, all cases in one prompt each. Both
-get the prompts, `context` paths and: "Write the code of each case as text. Edit
-no file. Do not open `recipes/`, do not call find_recipe." Neither gets `kind`,
-`points` or `expected`.
+Every kind but `review`: two fresh subagents in parallel, one per arm, all cases
+in one prompt each. Both get the prompts, `context` paths and: "Write the code
+of each case as text. Edit no file. Do not open `recipes/`, do not call
+find_recipe." Neither gets `kind`, `points` or `expected`.
 
 - `without`: nothing more.
 - `with`: also a rule list = path, `what`, `when` of the draft AND of the
   neighbours Step 4 returned (≥ 3 rows, draft not first), and the draft's body
   under the list. Per case first `PICK <paths | none>`, then the code.
 
-`review` cases → a pair of their own, never beside the others: their diffs show
-the right code. Both: "Review each diff. Edit no file. Do not open `recipes/`,
-do not call find_recipe. Per diff: `<case> → <problems with line | none>`."
-`with` also gets the rule list, `what` + `when_on_review` per row, body of the
-draft below: per diff first `PICK <paths of rules with a true line | none>`,
-then per picked rule `violated: <line> | followed | not applicable`.
+`review` cases → subagents of their own, never beside the other kinds: the diffs
+show the right code.
+
+- `without`: one fresh subagent PER diff, one diff in its prompt. Beside the
+  diff that keeps the rule it copies the right code from there and passes
+  without the recipe.
+- `with`: one fresh subagent, all review diffs in one prompt.
+
+All of them: "Review each diff. Edit no file. Do not open `recipes/`, do not
+call find_recipe. Per diff: `<case> → <problems with line | none>`." `with` also
+gets the rule list, `what` + `when_on_review` per row, body of the draft below:
+per diff first `PICK <paths of rules with a true line | none>`, then per picked
+rule `violated: <line> | followed | not applicable`.
 
 No subagents here (you are one, or the client has none) → write the file with
 `"runs": []`, print `EVALS written, not run`. Never play an arm yourself: you

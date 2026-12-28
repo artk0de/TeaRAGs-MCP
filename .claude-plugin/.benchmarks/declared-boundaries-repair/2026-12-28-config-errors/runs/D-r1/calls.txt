@@ -1,0 +1,5 @@
+Bash {"command": "git diff; git ls-files | head -100; cat package.json", "description": "Show uncommitted diff, tracked files and package manifest"}
+mcp__tea-rags__find_symbol {"project": "invoice-lookup", "path": "/private/tmp/bnd-d-evalce/invoice-lookup", "relativePath": "src/infrastructure/invoice-store.ts"}
+Bash {"command": "cat .tea-rags/boundaries.yml; echo; cat -n src/domain/invoice.ts; git status --short --ignored; ls -la", "description": "Show boundary rules, domain file and untracked files"}
+ToolSearch {"query": "select:mcp__tea-rags__review_changes"}
+mcp__tea-rags__review_changes {"project": "invoice-lookup", "path": "/private/tmp/bnd-d-evalce/invoice-lookup", "changes": {}}

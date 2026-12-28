@@ -1,0 +1,8 @@
+export interface Invoice {
+  id: string;
+  total: number;
+}
+
+export function closeInvoice(invoice: Invoice): Invoice {
+  return { ...invoice, total: Math.round(invoice.total * 100) / 100 };
+}

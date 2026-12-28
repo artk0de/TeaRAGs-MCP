@@ -1,0 +1,84 @@
+diff --git a/src/core/domains/language/bash/walker/passes/env-variable-reads.ts b/src/core/domains/language/bash/walker/passes/env-variable-reads.ts
+index 7f405ce89..9ecdab5b4 100644
+--- a/src/core/domains/language/bash/walker/passes/env-variable-reads.ts
++++ b/src/core/domains/language/bash/walker/passes/env-variable-reads.ts
+@@ -7,9 +7,10 @@
+  * What gives a value: an assignment, a `for` / `select` variable, `read`,
+  * `mapfile`, `getopts`, `printf -v`, and a `local` / `declare` without one. What
+  * does not: `export X` (passes on an inherited variable), `${X:=d}` (only fills
+- * a missing one), and `X=${X:-d}` — the idiom that reads the environment and
+- * keeps the result under the same name. An array element (`${X[@]}`) is never an
+- * env variable: arrays cannot be exported.
++ * a missing one), `X=1 cmd` (the environment of that one command, the script
++ * never sees it), and the two idioms that read the environment and keep the
++ * result under the same name, `X=${X:-d}` and `for X in $X`. An array element
++ * (`${X[@]}`) is never an env variable: arrays cannot be exported.
+  */
+ 
+ import type { AstNode } from "../../../../../contracts/types/ast.js";
+@@ -68,14 +69,31 @@ function expandedVariable(node: AstNode): AstNode | undefined {
+   return node.namedChildren.find((child) => child.type === "variable_name");
+ }
+ 
++function readsVariable(root: AstNode, name: string): boolean {
++  return descendantsOf(root).some((node) => expandedVariable(node)?.text === name);
++}
++
++/**
++ * The variable a `for` / `select` sets, unless its word list reads the same
++ * name: the list is expanded before the first round, so `for X in $X` takes the
++ * value from outside. What the body reads is the loop's own value.
++ */
++function loopVariableNames(loop: AstNode): string[] {
++  const variable = loop.childForFieldName("variable");
++  if (variable?.type !== "variable_name") return [];
++  const body = loop.childForFieldName("body");
++  const wordList = loop.namedChildren.filter((child) => child !== body);
++  return wordList.some((word) => readsVariable(word, variable.text)) ? [] : [variable.text];
++}
++
+ function assignedNames(node: AstNode): string[] {
+   const [first] = node.namedChildren;
+   if (node.type === "variable_assignment") {
++    if (node.parent?.type === "command") return [];
+     const name = first.type === "subscript" ? (first.namedChildren[0]?.text ?? "") : first.text;
+-    const readsItself = descendantsOf(node).some((inner) => expandedVariable(inner)?.text === name);
+-    return readsItself ? [] : [name];
++    return readsVariable(node, name) ? [] : [name];
+   }
+-  if (node.type === "for_statement") return first.type === "variable_name" ? [first.text] : [];
++  if (node.type === "for_statement") return loopVariableNames(node);
+   if (node.type === "declaration_command") {
+     if (PASSING_DECLARATIONS.has(node.children[0].type)) return [];
+     return node.namedChildren.filter((child) => child.type === "variable_name").map((child) => child.text);
+diff --git a/tests/core/domains/language/kernel/env-variable-reads.test.ts b/tests/core/domains/language/kernel/env-variable-reads.test.ts
+index c6fd448c6..b4de3c807 100644
+--- a/tests/core/domains/language/kernel/env-variable-reads.test.ts
++++ b/tests/core/domains/language/kernel/env-variable-reads.test.ts
+@@ -142,6 +142,14 @@ describe("env variable reads — what each language reads", () => {
+       ["API_KEY", "DB_URL", "TTL_MS", "LOG_DIR"],
+     ],
+     ["bash", "an assignment that defaults its own name", `API_KEY="\${API_KEY:-none}"\n`, ["API_KEY"]],
++    ["bash", "a loop over a list of its own name", `for HOSTS in $HOSTS; do ping "$ITEM"; done\n`, ["HOSTS", "ITEM"]],
++    [
++      "bash",
++      "a select over a list of its own name",
++      `select REGION in \${REGION:-eu us}; do break; done\n`,
++      ["REGION"],
++    ],
++    ["bash", "a value set for one command only", `LOG_LEVEL=debug ./build.sh\necho $LOG_LEVEL\n`, ["LOG_LEVEL"]],
+     ["bash", "an exported inherited variable", `export API_KEY\necho $API_KEY\n`, ["API_KEY"]],
+   ];
+ 
+@@ -222,6 +230,11 @@ describe("env variable reads — what is not a read", () => {
+       `API_KEY=1\nexport DB_URL=2\nread -r TTL_MS\nfor LOG_DIR in a; do :; done\nf() { local ITEM; }\necho $API_KEY $DB_URL $TTL_MS $LOG_DIR $ITEM\n`,
+     ],
+     ["bash", "a name `read` stores under its own IFS", `IFS= read -r API_KEY < key.txt\necho $API_KEY\n`],
++    [
++      "bash",
++      "a loop variable its body uses",
++      `for HOST in a b; do ping "$HOST"; done\nselect ZONE in a b; do echo "$ZONE"; done\n`,
++    ],
+     ["bash", "variables the shell sets, arrays and lowercase names", `echo $RANDOM $BASH_SOURCE \${ITEMS[@]} $name\n`],
+     ["bash", "comments and single quotes", `# $API_KEY\necho '$API_KEY'\n`],
+   ];

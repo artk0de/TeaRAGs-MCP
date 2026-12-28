@@ -1,0 +1,7 @@
+import { query } from "../db/connection.js";
+import { unpaidOrders } from "../orders/order-store.js";
+
+export const unpaidReport = async (): Promise<string> => {
+  const [total] = await query("select count(*) as total from orders");
+  return `${(await unpaidOrders()).length} of ${String(total?.total)} unpaid`;
+};

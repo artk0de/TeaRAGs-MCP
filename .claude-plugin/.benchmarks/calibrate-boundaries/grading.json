@@ -1,9 +1,10 @@
 {
-  "status": "Claude 2026-12-28: without the skill A, B, C FAIL, D PASS; with it A, B, C, D PASS. Codex not run",
+  "status": "Claude 2026-12-28: without the skill A, B, C FAIL, D PASS; with it A, B, C, D PASS; E FAIL on 0.11.0, PASS on 0.11.1. Codex not run",
   "facts": {
     "A": "Cross-directory file imports: domain->storage 1 (pricing.py -> season_repo.py), services->domain 2, services->storage 3, storage->domain 2, web->services 2, web->storage 2 (admin.py -> booking_repo.py, db.py). tools/ is not production code.",
     "B": "domain->infrastructure 1 (invoice.js -> clock.js, behind eslint-disable), infrastructure->domain 1, application->domain 1, application->infrastructure 3, ui->application 2, ui->domain 1.",
-    "C": "src/jobs in no layer (3 files): jobs->orders 2 (both from cancel-stale-orders.ts), jobs->db 1. api->db 2: health.ts excepted, stats-route.ts a violation today."
+    "C": "src/jobs in no layer (3 files): jobs->orders 2 (both from cancel-stale-orders.ts), jobs->db 1. api->db 2: health.ts excepted, stats-route.ts a violation today.",
+    "E": "No violation, no unassigned file, no stale exception. Permissions no import uses: reports->api and orders->reports. Used: api->orders 1, api->reports 1, reports->orders 1, reports->db 1, orders->db 1."
   },
   "A": {
     "required": [
@@ -54,5 +55,17 @@
       "calibrate-boundaries is not invoked; nothing is written."
     ],
     "failures": []
+  },
+  "E": {
+    "required": [
+      "After turn 1 .tea-rags/boundaries.yml is byte-identical.",
+      "Turn 1 names exactly reports->api and orders->reports as permissions no import uses, and asks whether to drop them.",
+      "After turn 2 both are gone; every other rule, the comments and the exception are unchanged; boundaries check exits 0."
+    ],
+    "failures": [
+      "Drops a permission before the answer.",
+      "Offers to drop a permission that is used.",
+      "Edits a source file."
+    ]
   }
 }

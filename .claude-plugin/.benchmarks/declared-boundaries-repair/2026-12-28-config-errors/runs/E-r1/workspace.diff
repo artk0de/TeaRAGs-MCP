@@ -1,0 +1,23 @@
+diff --git a/.tea-rags/collections.yml b/.tea-rags/collections.yml
+new file mode 100644
+index 0000000..99ec235
+--- /dev/null
++++ b/.tea-rags/collections.yml
+@@ -0,0 +1,5 @@
++collections:
++  docs:
++    description: Documentation
++    type: documents
++    include: ["docs/**"]
+diff --git a/src/infrastructure/invoice-store.ts b/src/infrastructure/invoice-store.ts
+index a094a21..e393aa0 100644
+--- a/src/infrastructure/invoice-store.ts
++++ b/src/infrastructure/invoice-store.ts
+@@ -3,3 +3,7 @@ const rows = new Map<string, { id: string; total: number }>();
+ export function saveInvoice(invoice: { id: string; total: number }): void {
+   rows.set(invoice.id, invoice);
+ }
++
++export function findInvoice(id: string): { id: string; total: number } | undefined {
++  return rows.get(id);
++}

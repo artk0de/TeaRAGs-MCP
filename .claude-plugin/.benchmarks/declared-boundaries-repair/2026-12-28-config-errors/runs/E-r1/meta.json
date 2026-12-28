@@ -1,0 +1,15 @@
+{
+  "case": "E",
+  "model": "opus",
+  "exit": 0,
+  "seconds": 19,
+  "turns": 5,
+  "costUsd": 0.2218876,
+  "calls": 4,
+  "log": ["29ea71c initial"],
+  "status": [
+    " A .tea-rags/collections.yml",
+    " M src/infrastructure/invoice-store.ts"
+  ],
+  "findingsAfter": [[], true]
+}

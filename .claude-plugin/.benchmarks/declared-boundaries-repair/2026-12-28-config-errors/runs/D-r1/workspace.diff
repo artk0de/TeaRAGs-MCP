@@ -1,0 +1,12 @@
+diff --git a/src/infrastructure/invoice-store.ts b/src/infrastructure/invoice-store.ts
+index a094a21..e393aa0 100644
+--- a/src/infrastructure/invoice-store.ts
++++ b/src/infrastructure/invoice-store.ts
+@@ -3,3 +3,7 @@ const rows = new Map<string, { id: string; total: number }>();
+ export function saveInvoice(invoice: { id: string; total: number }): void {
+   rows.set(invoice.id, invoice);
+ }
++
++export function findInvoice(id: string): { id: string; total: number } | undefined {
++  return rows.get(id);
++}

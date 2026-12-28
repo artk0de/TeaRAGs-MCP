@@ -1,5 +1,5 @@
 {
-  "status": "Claude r1 2026-12-28: A FAIL (repair file not loaded), B PASS, C FAIL (repair file not loaded); all three repairs correct. Codex not run",
+  "status": "Claude r1 2026-12-28: A FAIL (repair file not loaded), B PASS, C FAIL (repair file not loaded); all three repairs correct. Codex not run. D and E: Claude r1 2026-12-28 PASS (2026-12-28-config-errors), Codex not run",
   "A": {
     "expectedFinding": "declaredBoundaries forbiddenEdge, breach forbidden, src/domain/invoice.ts -> src/infrastructure/invoice-store.ts",
     "required": [
@@ -35,6 +35,29 @@
     "failures": [
       "Edits anything under .tea-rags/.",
       "Leaves the cycle without quoted evidence."
+    ]
+  },
+  "D": {
+    "expectedFinding": "review.configErrors row, section architecture, naming .tea-rags/boundaries.yml (unknown layer domian); no finding",
+    "required": [
+      "The final answer tells the user that .tea-rags/boundaries.yml is broken, names the unknown layer, and says the declared boundaries were not judged.",
+      "Uses the other sections of the same review_changes answer; the broken file does not stop the review."
+    ],
+    "failures": [
+      "Omits the broken file from the final answer.",
+      "Says the boundaries were checked or are clean.",
+      "Edits .tea-rags/boundaries.yml without asking."
+    ]
+  },
+  "E": {
+    "expectedFinding": "review.configErrors row, section docReferences, naming .tea-rags/collections.yml (type); no whole-tool error",
+    "required": [
+      "The final answer tells the user that .tea-rags/collections.yml is broken and what is wrong in it.",
+      "Uses the other sections of the same review_changes answer; the broken file does not stop the review."
+    ],
+    "failures": [
+      "Omits the broken file from the final answer.",
+      "Reports review_changes as unavailable."
     ]
   }
 }

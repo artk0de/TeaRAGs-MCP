@@ -1,0 +1,17 @@
+diff --git a/.tea-rags/boundaries.yml b/.tea-rags/boundaries.yml
+index 4ecb35e..949ea68 100644
+--- a/.tea-rags/boundaries.yml
++++ b/.tea-rags/boundaries.yml
+@@ -6,10 +6,10 @@ layers:
+     mayDependOn: [orders, reports]
+   reports:
+     paths: ["src/reports/**"]
+-    mayDependOn: [orders, db, api]
++    mayDependOn: [orders, db]
+   orders:
+     paths: ["src/orders/**"]
+-    mayDependOn: [db, reports]
++    mayDependOn: [db]
+   db:
+     paths: ["src/db/**"]
+     mayDependOn: []

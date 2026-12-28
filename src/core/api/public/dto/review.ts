@@ -552,6 +552,16 @@ export interface ReviewFilesInOtherCollection {
   relPaths: string[];
 }
 
+/** A broken `.tea-rags/` file (bd tea-rags-mcp-15kmz): non-blocking, but the agent must tell the user. */
+export interface ReviewConfigError {
+  /** The section that answered without the file. */
+  section: ReviewSectionId;
+  /** Names the file and what is wrong in it. */
+  message: string;
+  /** What the review lost, what to tell the user and how to fix the file. */
+  hint: string;
+}
+
 /** What one read of the change says about itself, beside the sections' answers. */
 export interface ReviewChangesReviewBlock {
   /** The working tree the change was read from: `path` beside `project`, else the addressed tree. */
@@ -566,6 +576,8 @@ export interface ReviewChangesReviewBlock {
   indexLag?: { indexedCommit: string; treeCommit: string };
   /** Non-fatal observations — an empty diff is one, never a bare `changedFiles: 0`. */
   notices?: string[];
+  /** `.tea-rags/` files a requested section could not read; the review stands without them. Absent when all were read. */
+  configErrors?: ReviewConfigError[];
   /** Every file a section did not judge, once, with each section's reason; absent when every section judged every file. */
   notJudged?: ReviewNotJudgedFiles[];
   /**

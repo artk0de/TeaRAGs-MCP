@@ -14,6 +14,13 @@ some section did not judge, ONCE, grouped by reasons:
 requested one whose substrate is missing answers `built: false` + reason —
 absence is not not-built.
 
+`configErrors: [{section, message, hint}]` = a `.tea-rags/` file that `section`
+reads is broken (`boundaries.yml`, `collections.yml`, `config.yml`).
+Non-blocking: every other result stands. ALWAYS tell the user, in the final
+answer too: which file, what is wrong, what was not judged, the fix from `hint`.
+Never drop the row as noise, never call the skipped part clean, never edit
+`boundaries.yml` without the owner's consent.
+
 Sub-collections: each changed file is judged against the collection that owns
 it. No `collection` → one review per owning collection, merged; `collections` =
 `[{collection, changedFiles}]` and every merged row carries `collection`.
