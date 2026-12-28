@@ -48,16 +48,19 @@ export class RegistryWriteError extends InfraError {
 }
 
 /**
- * Thrown when the CAS retry loop in flush() exhausts its attempts because
- * another process keeps mutating registry.json. Indicates sustained
+ * Thrown when a registry write cannot get its turn: another writer kept the
+ * registry lock past the bounded wait, or the CAS retry loop exhausted its
+ * attempts because a process that does not take the lock (an older build) keeps
+ * mutating registry.json. Indicates sustained
  * contention; the caller should log and move on (pipeline) or surface to
  * the user (interactive CLI).
  */
 export class RegistryConcurrencyError extends InfraError {
-  constructor(path: string, attempts: number) {
+  /** `contention` completes the sentence "Registry file at <path> …". */
+  constructor(path: string, contention: string) {
     super({
       code: "INFRA_REGISTRY_CONCURRENCY",
-      message: `Registry file at ${path} was modified concurrently across ${attempts} attempts`,
+      message: `Registry file at ${path} ${contention}`,
       hint: "Retry the operation; if it persists, check for runaway tea-rags processes.",
       httpStatus: 503,
     });

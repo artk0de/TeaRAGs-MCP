@@ -123,9 +123,10 @@
 - **Opening a registry can WRITE it.** A `CollectionRegistry` constructed with
   `envCodeDefaults` runs a due data migration on first load
   (`CollectionRegistry#loadMigrated`, through `migrateRegistryFileWithCAS` —
-  same CAS and temp+rename as a flush). Every production construction site
-  passes `resolveRegistryEnvCodeDefaults` (`bootstrap/config/`, fed the
-  domain-owned defaults by `resolveDomainEnvCodeDefaults`) and
+  same lock, CAS and temp+rename as a flush; an open with nothing due takes no
+  lock). Every production construction site passes
+  `resolveRegistryEnvCodeDefaults` (`bootstrap/config/`, fed the domain-owned
+  defaults by `resolveDomainEnvCodeDefaults`) and
   `codegraphDataProbe: collectionHoldsCodegraphData`; the migrations run in
   revision order and one whose input is missing stops the chain. One without it
   loads as-is and leaves the migration to the next open, never marking it done.
@@ -135,18 +136,32 @@
   that until it was pointed at a scratch home. A test that unsets the data dir
   must also redirect `homedir`.
 
-- **Every mutator does a synchronous whole-file round trip, and the CAS backoff
-  busy-waits.** `CollectionRegistry#record`, `#updatePath`, `#setName`,
+- **Every read-merge-write of `registry.json` runs under one cross-process lock,
+  through `commitRegistryChange` (`registry-file.ts`).** The lock is
+  `registry.json.lock` (`acquireExclusiveFileLock`,
+  `adapters/filesystem/exclusive-file-lock.ts`), taken per attempt.
+  `saveRegistryFile` takes none, so a new writer that reads the file and then
+  calls it directly is unprotected. The lock is NOT reentrant: code under it
+  reads through `loadRegistryFileLocked`, never `loadRegistryFile`, which takes
+  the lock itself to replace an outdated file or move a corrupt one aside. The
+  stat pair stays as the only guard against an older build that ignores the
+  lock. Why: the stat check left a window up to the rename; two
+  `index-codebase --name` runs started together both exited 0 and one alias was
+  gone for good, since the loser's snapshot already held the name and never
+  reported it as a change again (bd tea-rags-mcp-pm2qw).
+
+- **Every mutator does a synchronous whole-file round trip, and waiting blocks
+  the thread.** `CollectionRegistry#record`, `#updatePath`, `#setName`,
   `#setAutoUpdate`, `#recordAutoUpdateRun`, `#remove` and
   `#setWorktreeProvenance` each call `flush()` immediately, and `flush()` is
-  `flushWithCAS` (`CollectionRegistry#flush`): read all of `registry.json`,
-  merge, write temp, rename (`flushWithCAS` in `registry-file.ts`). On a CAS
-  miss the retry path is `sleepSync` — a `while (Date.now() < end)` spin, NOT a
-  timer (`registry-file.ts`) — 10+20+40+80 ms over four backoffs before
-  `RegistryConcurrencyError`. Why: the API looks like cheap in-memory setters,
-  so it invites being called per file or per chunk; in the MCP server that
-  blocks the event loop for ~150 ms per contended mutation and stalls every
-  concurrent request. Batch first, write once.
+  `flushWithCAS` (`CollectionRegistry#flush`): take the lock, read all of
+  `registry.json`, merge, write temp, rename. A held lock is waited for up to
+  `REGISTRY_LOCK_WAIT_MS` (2 s); a CAS miss retries through `sleepSync`, a
+  `while (Date.now() < end)` spin and NOT a timer, 10+20+40+80 ms over four
+  backoffs. Either budget ends in `RegistryConcurrencyError`. Why: the API looks
+  like cheap in-memory setters, so it invites being called per file or per
+  chunk; in the MCP server that blocks the event loop for the whole wait and
+  stalls every concurrent request. Batch first, write once.
 - **A flush writes back only the fields THIS instance changed since it loaded.**
   `CollectionRegistry` keeps a `loadedSnapshot` of every entry taken at load and
   refreshed after each successful flush (`CollectionRegistry#ensureLoaded`,

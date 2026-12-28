@@ -45,6 +45,12 @@ Work that should wait for its turn: see `withLlamaServerPoolLock`
 (`src/core/adapters/llama-server/pools/pool-lock.ts`). It polls until a deadline
 and releases only a lock that still carries its own pid.
 
+A short synchronous read-change-write of a shared file: see
+`acquireExclusiveFileLock`
+(`src/core/adapters/filesystem/exclusive-file-lock.ts`) and its use in
+`commitRegistryChange`
+(`src/core/domains/maintenance/registry/registry-file.ts`).
+
 An index run has its own lock with a heartbeat,
 `src/core/domains/ingest/infra/collection-indexing-lock.ts`. Do not add another.
 

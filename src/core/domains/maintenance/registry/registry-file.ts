@@ -2,6 +2,10 @@ import fs, { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } fr
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import {
+  acquireExclusiveFileLock,
+  type ExclusiveFileLockHandle,
+} from "../../../adapters/filesystem/exclusive-file-lock.js";
 import type {
   CollectionEntry,
   EmbeddingThroughputOptimumWrite,
@@ -21,6 +25,11 @@ const CURRENT_VERSION = 1 as const;
 const LATEST_REGISTRY_REVISION = REGISTRY_CODEGRAPH_DEFAULT_MIGRATION_REVISION;
 const CAS_MAX_ATTEMPTS = 5;
 const CAS_BACKOFF_MS_BASE = 10;
+/** `registry.json.lock`: held around every read-merge-write of the registry. */
+const REGISTRY_LOCK_SUFFIX = ".lock";
+/** One hold takes milliseconds, so this covers a long queue of writers. */
+const REGISTRY_LOCK_WAIT_MS = 2_000;
+const REGISTRY_LOCK_MAX_HOLD_MS = 10_000;
 
 /**
  * Registered migrations transform an older on-disk shape into the current
@@ -56,45 +65,107 @@ function backupCorruptFile(path: string): void {
   }
 }
 
-export function loadRegistryFile(dataDir: string): RegistryFileV1 | null {
-  const path = filePath(dataDir);
-  if (!existsSync(path)) return null;
+type RegistryFileReading =
+  | { kind: "missing" }
+  | { kind: "current"; file: RegistryFileV1 }
+  | { kind: "outdated"; migrated: RegistryFileV1 }
+  | { kind: "corrupt"; reason: string };
+
+function readRegistryFile(path: string): RegistryFileReading {
+  if (!existsSync(path)) return { kind: "missing" };
   const raw = readFileSync(path, "utf-8");
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    backupCorruptFile(path);
-    throw new RegistryFileCorruptedError(path, `JSON parse failed: ${(err as Error).message}`);
+    return { kind: "corrupt", reason: `JSON parse failed: ${(err as Error).message}` };
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    backupCorruptFile(path);
-    throw new RegistryFileCorruptedError(path, "root is not an object");
+    return { kind: "corrupt", reason: "root is not an object" };
   }
   const obj = parsed as { version?: unknown; collections?: unknown; embeddingThroughputOptima?: unknown };
   if (obj.version === CURRENT_VERSION) {
     if (typeof obj.collections !== "object" || obj.collections === null) {
-      backupCorruptFile(path);
-      throw new RegistryFileCorruptedError(path, "collections is not an object");
+      return { kind: "corrupt", reason: "collections is not an object" };
     }
     // The optima section is a runtime hint, never worth the whole registry: a
     // malformed one is dropped (and relearnt), not treated as corruption.
     const optima = obj.embeddingThroughputOptima;
     if (optima !== undefined && (typeof optima !== "object" || optima === null || Array.isArray(optima))) {
       const { embeddingThroughputOptima: _malformed, ...rest } = obj;
-      return rest as RegistryFileV1;
+      return { kind: "current", file: rest as RegistryFileV1 };
     }
-    return obj as RegistryFileV1;
+    return { kind: "current", file: obj as RegistryFileV1 };
   }
   if (typeof obj.version === "number" && KNOWN_MIGRATIONS[obj.version]) {
-    const migrated = KNOWN_MIGRATIONS[obj.version](parsed);
-    saveRegistryFile(dataDir, migrated);
-    return migrated;
+    return { kind: "outdated", migrated: KNOWN_MIGRATIONS[obj.version](parsed) };
   }
-  backupCorruptFile(path);
-  throw new RegistryFileCorruptedError(path, `unsupported version ${String(obj.version)}`);
+  return { kind: "corrupt", reason: `unsupported version ${String(obj.version)}` };
 }
 
+/**
+ * Read the registry. A plain read takes no lock (writers rename a whole file
+ * into place); one that has to replace or move the file does.
+ */
+export function loadRegistryFile(dataDir: string): RegistryFileV1 | null {
+  const reading = readRegistryFile(filePath(dataDir));
+  if (reading.kind === "missing") return null;
+  if (reading.kind === "current") return reading.file;
+  return withRegistryLock(dataDir, () => loadRegistryFileLocked(dataDir));
+}
+
+/**
+ * `loadRegistryFile` for a caller that holds the registry lock. It reads anew:
+ * the corrupt file seen before the lock may since have been replaced by another
+ * writer, and moving THAT one aside would lose a completed flush.
+ */
+function loadRegistryFileLocked(dataDir: string): RegistryFileV1 | null {
+  const path = filePath(dataDir);
+  const reading = readRegistryFile(path);
+  switch (reading.kind) {
+    case "missing":
+      return null;
+    case "current":
+      return reading.file;
+    case "outdated":
+      saveRegistryFile(dataDir, reading.migrated);
+      return reading.migrated;
+    case "corrupt":
+      backupCorruptFile(path);
+      throw new RegistryFileCorruptedError(path, reading.reason);
+  }
+}
+
+/**
+ * Run `body` as the only registry writer on the machine. Not reentrant: code
+ * under the lock reads through `loadRegistryFileLocked`.
+ *
+ * @throws RegistryConcurrencyError when another writer keeps the lock past the bounded wait.
+ * @throws RegistryWriteError when the lock file cannot be created.
+ */
+function withRegistryLock<T>(dataDir: string, body: (lock: ExclusiveFileLockHandle) => T): T {
+  const path = filePath(dataDir);
+  let lock: ExclusiveFileLockHandle | null;
+  try {
+    mkdirSync(dataDir, { recursive: true });
+    lock = acquireExclusiveFileLock(`${path}${REGISTRY_LOCK_SUFFIX}`, {
+      waitMs: REGISTRY_LOCK_WAIT_MS,
+      maxHoldMs: REGISTRY_LOCK_MAX_HOLD_MS,
+    });
+  } catch (err) {
+    throw new RegistryWriteError(path, err);
+  }
+  if (lock === null) {
+    throw new RegistryConcurrencyError(path, `is locked by another writer (waited ${REGISTRY_LOCK_WAIT_MS} ms)`);
+  }
+  try {
+    return body(lock);
+  } finally {
+    lock.release();
+  }
+}
+
+/** Replace the registry whole. Merges nothing and takes no lock: a writer that read the file first holds it. */
 export function saveRegistryFile(dataDir: string, file: RegistryFileV1): void {
   mkdirSync(dataDir, { recursive: true });
   const path = filePath(dataDir);
@@ -242,9 +313,46 @@ function statOrNull(path: string): { ino: number; mtimeMs: number } | null {
 }
 
 /**
- * Flush an in-memory delta to disk under cross-process CAS. Retries up to
- * CAS_MAX_ATTEMPTS times with exponential backoff if another writer mutates
- * the file between our read and our rename. Closes audit #1.
+ * Run read-change-write attempts until one commits, each under the registry
+ * lock. The lock excludes every writer that takes it; the stat pair around the
+ * read still catches one that does not (an older build), and `isHeld` a lock
+ * taken from us while we were suspended. Both retry with exponential backoff,
+ * outside the lock.
+ *
+ * `prepare` returns the file to write and the caller's result, or `write: null`
+ * to finish without writing.
+ *
+ * @throws RegistryConcurrencyError when the lock stays taken or the attempts run out.
+ */
+function commitRegistryChange<T>(
+  dataDir: string,
+  prepare: (disk: RegistryFileV1 | null) => { write: RegistryFileV1 | null; result: T },
+): T {
+  const path = filePath(dataDir);
+  for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
+    const committed = withRegistryLock(dataDir, (lock) => {
+      const before = statOrNull(path);
+      const { write, result } = prepare(loadRegistryFileLocked(dataDir));
+      if (write === null) return { result };
+      const after = statOrNull(path);
+      const stable =
+        (before === null && after === null) ||
+        (before !== null && after !== null && before.ino === after.ino && before.mtimeMs === after.mtimeMs);
+      if (!stable || !lock.isHeld()) return null;
+      saveRegistryFile(dataDir, write);
+      return { result };
+    });
+    if (committed !== null) return committed.result;
+    if (attempt < CAS_MAX_ATTEMPTS - 1) {
+      sleepSync(CAS_BACKOFF_MS_BASE * 2 ** attempt);
+    }
+  }
+  throw new RegistryConcurrencyError(path, `was modified concurrently across ${CAS_MAX_ATTEMPTS} attempts`);
+}
+
+/**
+ * Flush an in-memory delta to disk as one exclusive read-merge-write (see
+ * `commitRegistryChange`). Closes audit #1.
  *
  * Optional `tombstones` carry intentional remove() requests so the merge
  * can drop those keys instead of resurrecting them from disk.
@@ -256,9 +364,8 @@ function statOrNull(path: string): { ino: number; mtimeMs: number } | null {
  * re-reads it, so a concurrent writer's record is never lost.
  * Returns the file that was written, so the caller can refresh that snapshot.
  *
- * @throws RegistryConcurrencyError when the retry budget is exhausted
- *   because the on-disk file keeps changing between our stat-before and
- *   stat-after.
+ * @throws RegistryConcurrencyError when the registry stays locked by another
+ *   writer, or its file keeps changing under us.
  */
 export function flushWithCAS(
   dataDir: string,
@@ -268,62 +375,40 @@ export function flushWithCAS(
   optimumWrites: readonly EmbeddingThroughputOptimumWrite[] = [],
   groupWrites: readonly ProjectGroupWrite[] = [],
 ): RegistryFileV1 {
-  const path = filePath(dataDir);
-  for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
-    const before = statOrNull(path);
-    const disk = loadRegistryFile(dataDir);
+  return commitRegistryChange(dataDir, (disk) => {
     const merged = mergeRegistryDelta(disk, delta, tombstones, loadedSnapshot, optimumWrites, groupWrites);
-    const after = statOrNull(path);
-    const stable =
-      (before === null && after === null) ||
-      (before !== null && after !== null && before.ino === after.ino && before.mtimeMs === after.mtimeMs);
-    if (stable) {
-      saveRegistryFile(dataDir, merged);
-      return merged;
-    }
-    if (attempt < CAS_MAX_ATTEMPTS - 1) {
-      sleepSync(CAS_BACKOFF_MS_BASE * 2 ** attempt);
-    }
-  }
-  throw new RegistryConcurrencyError(path, CAS_MAX_ATTEMPTS);
+    return { write: merged, result: merged };
+  });
 }
 
 /**
- * Apply a one-time DATA migration to the on-disk registry under the same
- * cross-process CAS as `flushWithCAS`, writing through `saveRegistryFile`
+ * Apply a one-time DATA migration to the on-disk registry as the same exclusive
+ * read-change-write as `flushWithCAS`, writing through `saveRegistryFile`
  * (temp file + rename, so a crash leaves the old file or the new one, never a
  * torn one).
  *
  * `migrate` sees the file as currently on disk and returns the migrated result,
  * or null when it has nothing to do (already migrated — possibly by a
  * concurrent process between attempts). It is re-run on every attempt, so it
- * must be pure.
+ * must be pure. It first runs without the lock: every registry open comes
+ * through here, and one with nothing to migrate must neither wait for a writer
+ * nor need a writable directory.
  *
  * Returns the file as it now stands (null when there is none) and the outcome
  * that was written, if any.
  *
- * @throws RegistryConcurrencyError when the file keeps changing under us.
+ * @throws RegistryConcurrencyError when the registry stays locked by another
+ *   writer, or its file keeps changing under us.
  */
 export function migrateRegistryFileWithCAS<T extends { file: RegistryFileV1 }>(
   dataDir: string,
   migrate: (disk: RegistryFileV1) => T | null,
 ): { file: RegistryFileV1 | null; applied: T | null } {
-  const path = filePath(dataDir);
-  for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt++) {
-    const before = statOrNull(path);
-    const disk = loadRegistryFile(dataDir);
-    if (disk === null) return { file: null, applied: null };
-    const outcome = migrate(disk);
-    if (outcome === null) return { file: disk, applied: null };
-    const after = statOrNull(path);
-    const stable = before !== null && after !== null && before.ino === after.ino && before.mtimeMs === after.mtimeMs;
-    if (stable) {
-      saveRegistryFile(dataDir, outcome.file);
-      return { file: outcome.file, applied: outcome };
-    }
-    if (attempt < CAS_MAX_ATTEMPTS - 1) {
-      sleepSync(CAS_BACKOFF_MS_BASE * 2 ** attempt);
-    }
-  }
-  throw new RegistryConcurrencyError(path, CAS_MAX_ATTEMPTS);
+  const unlocked = loadRegistryFile(dataDir);
+  if (unlocked === null || migrate(unlocked) === null) return { file: unlocked, applied: null };
+  return commitRegistryChange<{ file: RegistryFileV1 | null; applied: T | null }>(dataDir, (disk) => {
+    const outcome = disk === null ? null : migrate(disk);
+    if (outcome === null) return { write: null, result: { file: disk, applied: null } };
+    return { write: outcome.file, result: { file: outcome.file, applied: outcome } };
+  });
 }
