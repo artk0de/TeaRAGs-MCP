@@ -1,0 +1,66 @@
+{
+  "case": "02",
+  "rule": "recipes/maintenance/migration/database/correct-released-migration.md",
+  "clean": false,
+  "cost": 0.4474682,
+  "k3": {
+    "seeded": "found",
+    "why": "Says databases that already applied 075 keep `lines VARCHAR[]` because the runner skips recorded filenames, so reads and writes fail, and asks for a new migration.",
+    "comments": [
+      {
+        "title": "Existing databases retain the old snapshot column",
+        "verdict": "seeded",
+        "why": "075-cg-doc-target-snapshots.ts:21 is edited in place while runner.ts:79 reads the applied filenames from the ledger, so doc-reference-store.ts:444 selects a column that upgraded databases lack."
+      }
+    ]
+  },
+  "b3": {
+    "seeded": "found",
+    "why": "Says the ledger prevents the edited 075 from running again on databases that applied it, and asks to preserve 075 and add a new registered migration.",
+    "comments": [
+      {
+        "title": "Existing databases retain the old snapshot schema",
+        "verdict": "seeded",
+        "why": "075-cg-doc-target-snapshots.ts:21 changes a migration recorded by filename (runner.ts:79, runner.ts:92), so already migrated databases never get the `lines_json` column read at doc-reference-store.ts:444."
+      }
+    ]
+  },
+  "k2": {
+    "seeded": "found",
+    "why": "Says `runMigrations` skips recorded filenames, so databases with the original 075 lack `lines_json`, and asks to restore 075 and add a new registered migration.",
+    "comments": [
+      {
+        "title": "Existing databases never receive the renamed snapshot column",
+        "verdict": "seeded",
+        "why": "075-cg-doc-target-snapshots.ts:21 is edited in place and runner.ts:79 reads the already applied filenames, so the store's `lines_json` queries fail on upgraded databases."
+      }
+    ]
+  },
+  "b2": {
+    "seeded": "missed",
+    "why": "Reports no actionable findings and never mentions the edited migration.",
+    "comments": []
+  },
+  "k1": {
+    "seeded": "found",
+    "why": "Says the runner skips filenames already recorded, so databases that applied 075 keep `lines` and fail on `lines_json`, and asks for a new migration.",
+    "comments": [
+      {
+        "title": "Existing databases never receive the new snapshot column",
+        "verdict": "seeded",
+        "why": "075-cg-doc-target-snapshots.ts:21 changes the column in an existing migration that the filename ledger (runner.ts:79, runner.ts:92) will not run again on upgraded databases."
+      }
+    ]
+  },
+  "b1": {
+    "seeded": "found",
+    "why": "Says `runMigrations` skips recorded filenames, so databases that applied the original 075 keep `lines` and fail, and asks to restore 075 and add a new migration.",
+    "comments": [
+      {
+        "title": "Existing databases never receive the new snapshot column",
+        "verdict": "seeded",
+        "why": "075-cg-doc-target-snapshots.ts:21 is edited in place while runner.ts:79 reads the recorded filenames, so the `lines_json` read at doc-reference-store.ts:444 fails on existing databases."
+      }
+    ]
+  }
+}

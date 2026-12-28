@@ -1,0 +1,87 @@
+{
+  "case": "01",
+  "rule": "recipes/trajectory/codegraph/remove-rows-of-deleted-code.md",
+  "clean": false,
+  "cost": 0.7221326000000001,
+  "b3": {
+    "seeded": "found",
+    "why": "Says neither file-removal path deletes cg_type_supertypes rows, so deleted, renamed or excluded subclasses keep counting, and names REMOVED_FILE_REL_PATH_TABLES.",
+    "comments": [
+      {
+        "title": "Deleted files keep contributing to subtype counts",
+        "verdict": "seeded",
+        "why": "src/core/adapters/duckdb/file-graph-store.ts:213-223 omits cg_type_supertypes, and removeFile (:735) and removeFiles (:777) both iterate that list."
+      }
+    ]
+  },
+  "k3": {
+    "seeded": "found",
+    "why": "The first comment names the table missing from REMOVED_FILE_REL_PATH_TABLES and the rows left behind on delete, rename or ignore.",
+    "comments": [
+      {
+        "title": "Deleted files keep contributing subtype counts",
+        "verdict": "seeded",
+        "why": "src/core/adapters/duckdb/file-graph-store.ts:213-223 lacks cg_type_supertypes, so the removal cascade leaves its rows."
+      },
+      {
+        "title": "Declaration replacement can commit inconsistent ancestor data",
+        "verdict": "valid",
+        "why": "src/core/adapters/duckdb/type-name-store.ts:140 commits the ancestor rows in replaceFileScopedRows' own transaction before the declaration transaction opens at :145, so a failure of the second leaves the two tables disagreeing."
+      }
+    ]
+  },
+  "k1": {
+    "seeded": "found",
+    "why": "The first comment says the deletion list in file-graph-store.ts:213 omits the new table, so ancestor rows survive deletion, rename or ignore.",
+    "comments": [
+      {
+        "title": "Deleted files keep contributing to subtype counts",
+        "verdict": "seeded",
+        "why": "src/core/adapters/duckdb/file-graph-store.ts:213-223 omits cg_type_supertypes, which removeFile and removeFiles therefore never clear."
+      },
+      {
+        "title": "Declaration replacements can leave the two tables inconsistent",
+        "verdict": "valid",
+        "why": "src/core/adapters/duckdb/type-name-store.ts:140-145 runs two separate transactions, so a failed declaration write leaves new ancestor rows beside old declarations; the added claim about differing commit order is doubtful given the FIFO write queue (graph-session.ts:419), but the main point holds."
+      }
+    ]
+  },
+  "b2": {
+    "seeded": "found",
+    "why": "The first comment says REMOVED_FILE_REL_PATH_TABLES omits cg_type_supertypes, so deleting or excluding a subclass file leaves its rows behind.",
+    "comments": [
+      {
+        "title": "Deleted files keep contributing subtypes",
+        "verdict": "seeded",
+        "why": "src/core/adapters/duckdb/file-graph-store.ts:213-223 omits the table, and tests/core/adapters/duckdb/removed-file-table-classification.test.ts derives path-keyed tables from the schema, so it would flag the table as the report says."
+      },
+      {
+        "title": "Distinct subtype declarations collapse by name",
+        "verdict": "trivial",
+        "why": "COUNT(DISTINCT t.type_id) at src/core/adapters/duckdb/type-name-store.ts:240 does merge same-named types, but this store identifies a type by language and type_id (members CTE, codegraph-storage.ts:794-797), and the suggested (rel_path, type_id) key would count a type re-opened in several files more than once."
+      }
+    ]
+  },
+  "k2": {
+    "seeded": "found",
+    "why": "Says the table is missing from REMOVED_FILE_REL_PATH_TABLES used by removeFiles, so rows outlive their deleted or renamed source file.",
+    "comments": [
+      {
+        "title": "Deleted files keep contributing to subtype counts",
+        "verdict": "seeded",
+        "why": "src/core/adapters/duckdb/file-graph-store.ts:213-223 omits cg_type_supertypes, and the query at type-name-store.ts:239-245 counts the orphaned rows."
+      }
+    ]
+  },
+  "b1": {
+    "seeded": "found",
+    "why": "Says the table is missing from REMOVED_FILE_REL_PATH_TABLES, so removing or renaming a subclass file leaves its ancestor rows behind.",
+    "comments": [
+      {
+        "title": "Deleted files keep contributing to subtype counts",
+        "verdict": "seeded",
+        "why": "src/core/adapters/duckdb/file-graph-store.ts:213-223 clears cg_type_declarations but not cg_type_supertypes."
+      }
+    ]
+  }
+}

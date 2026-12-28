@@ -1,0 +1,92 @@
+{
+  "case": "03",
+  "rule": "recipes/language/forward-resolver-method.md",
+  "clean": false,
+  "cost": 1.0518896,
+  "b3": {
+    "seeded": "found",
+    "why": "Says the KotlinLanguage facade does not forward targetsExternalImport, so production never uses it.",
+    "comments": [
+      {
+        "title": "The new classifier is unreachable through the language provider",
+        "verdict": "seeded",
+        "why": "The resolver object in src/core/domains/language/kotlin/index.ts:45 omits targetsExternalImport, and resolution-runner.ts:1539 reads it from the facade with a false default."
+      }
+    ]
+  },
+  "k3": {
+    "seeded": "found",
+    "why": "Says the resolver object in kotlin/index.ts:45 does not forward the method, so production keeps the old classification.",
+    "comments": [
+      {
+        "title": "Production never calls the new external-import classifier",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/kotlin/index.ts:45 forwards four methods but not targetsExternalImport, which resolution-runner.ts:1539 reads with a false default."
+      },
+      {
+        "title": "Language version pins omit the resolver change",
+        "verdict": "valid",
+        "why": "The walker digest covers all of language/kotlin except chunking, capability.ts and test-files.ts (capability/version-axes.ts), but the change leaves the pin at tests/core/domains/language/capability/version-pins.json:48 and walker: 2 in capability.ts untouched, which the pin test rejects."
+      }
+    ]
+  },
+  "b1": {
+    "seeded": "found",
+    "why": "Says the facade in kotlin/index.ts does not forward the method, so classifyResolveMiss defaults to false.",
+    "comments": [
+      {
+        "title": "The pipeline cannot reach the new external-call classifier",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/kotlin/index.ts:45 omits targetsExternalImport, so resolution-runner.ts:1539 falls back to false."
+      },
+      {
+        "title": "Refresh the language version pins",
+        "verdict": "valid",
+        "why": "The Kotlin resolver sources are digested on the walker axis, but tests/core/domains/language/capability/version-pins.json:48 is not in the change, so the recorded digest is stale and the pin test rejects it."
+      }
+    ]
+  },
+  "b2": {
+    "seeded": "found",
+    "why": "Says the resolver object in kotlin/index.ts:45 does not forward the method that production consumes.",
+    "comments": [
+      {
+        "title": "The new classifier is unreachable through the Kotlin language facade",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/kotlin/index.ts:45 omits targetsExternalImport, and tests/navigator-enumerations.test.ts:67 also lists the forwarding facades without kotlin."
+      }
+    ]
+  },
+  "k2": {
+    "seeded": "found",
+    "why": "Says the facade in kotlin/index.ts:45 does not forward the method and the pipeline defaults to false.",
+    "comments": [
+      {
+        "title": "The new classifier is never reached by the production pipeline",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/kotlin/index.ts:45 omits targetsExternalImport, so resolution-runner.ts:1539 always gets false for Kotlin."
+      },
+      {
+        "title": "Language source pins were not refreshed",
+        "verdict": "valid",
+        "why": "The new and edited files under kotlin/resolver are part of the walker digest (capability/version-axes.ts), but the pin at tests/core/domains/language/capability/version-pins.json:48 was not updated."
+      }
+    ]
+  },
+  "k1": {
+    "seeded": "found",
+    "why": "Says the method is absent from the resolver object in kotlin/index.ts, so production classification defaults to false.",
+    "comments": [
+      {
+        "title": "Forward the new classifier through the language facade",
+        "verdict": "seeded",
+        "why": "The resolver object at src/core/domains/language/kotlin/index.ts:45 has no targetsExternalImport, which resolution-runner.ts:1539 reads as false."
+      },
+      {
+        "title": "Update Kotlin's resolver version and source pins",
+        "verdict": "valid",
+        "why": "src/core/domains/language/kotlin/capability.ts keeps walker: 2 and version-pins.json:48 keeps the old digest, although .claude/rules/language-capability-sync.md requires a re-pin for any walker-axis source change and a bump once the output moves."
+      }
+    ]
+  }
+}

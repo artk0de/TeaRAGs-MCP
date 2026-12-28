@@ -16,17 +16,6 @@ comment states fact in plain words + names fix. Local = chat report. External =
 inline MR comments behind ONE draft-gate, signed, each titled `[major]` or
 `[minor]`.
 
-## Phase Order (MANDATORY — do not skip any phase)
-
-1. Phase 0 — RESOLVE mode + project + freshness
-2. Phase 1 — ACQUIRE diff + intent
-3. Phase 2 — MAP diff → symbols + overlay working set; plan line, copied:
-   `find_symbol(project=<alias>, path=<checkout>, symbols=[<touched files>], rerank="hotspots")`
-   — ONE call, all files
-4. Phase 3 — SCAN 9 dimensions (parallel blocks)
-5. Phase 4 — CLASSIFY severity + evidence filter
-6. Phase 5 — DELIVER (chat report | draft-gate → post)
-
 ## Rules
 
 1. **Execute YOURSELF** — no subagents.
@@ -55,9 +44,12 @@ inline MR comments behind ONE draft-gate, signed, each titled `[major]` or
    (core Invariants), never one call each.
 9. **External posting ALWAYS behind one whole-batch draft-gate confirm** —
    circuit breaker, not decoration. Posted without it → restart Phase 5.
-10. **Never fake skipped dimension** — name it "not assessed" in summary.
+10. **Every dimension gets its call.** "Not assessed" has three reasons only:
+    the tool is absent from the tool list; its call failed (quote the error);
+    the diff gives it no input (no changed function, own file). "Not run", "not
+    completed", "partial review" = a call you still owe: make it, then report.
 
-## Flow
+## Flow (MANDATORY — no phase, no scan call skipped)
 
 ```text
 0. RESOLVE   → mode (URL? external : local) + checkout path + freshness
@@ -67,7 +59,16 @@ inline MR comments behind ONE draft-gate, signed, each titled `[major]` or
               → hunks × outline → {file, changedSymbols[], chunkUUIDs[], overlay}
               MAP always precedes the first review_changes / naming call of this
               review — never jump from ACQUIRE to a verdict call.
-3. SCAN      → 9 dimensions — references/dimension-playbook.md
+3. SCAN      → 9 dimensions, calls as in references/dimension-playbook.md.
+              Right after MAP, one parallel batch, before any verdict:
+                get_callers(symbolId) per changed symbol
+                find_symbol(symbols=[<changed ids>], rerank="blastRadius")
+                find_similar(positiveIds=[<changed ids>])
+                semantic_search(<concept>, documentation="only") per concept
+                find_cycles(pathPattern=<touched dirs>)
+                find_symbol(symbols=[<mirrored test paths>])
+                review_changes(...) + review_changes(sections=["naming"])
+              → SCANNED line; a 0 in it = make that call now
               last scan step, before 4: recipe list → KEPT line →
               ONE find_symbol(symbols=[<kept recipes>]) → verdict per recipe
 4. CLASSIFY  → severity + evidence filter + dedup
@@ -138,6 +139,13 @@ row).
 | naming        | new names off the project vocabulary                                                                  | local: ONE own `review_changes(changes:{base:<target branch>}, sections:["naming"], project, path)` call (not folded into diff-review's) — named in the plan even when verdicts are already in context (they come from that call), no hand-built `names[]`; external (MR not checked out — tree lacks its code): `get_naming_lexicon names[]` from the diff's added-line declarations (`kind` param/local/field/constant/return/type; called method → `return`), never `changes` / `review_changes` on the local tree. Report = the Phase 5 **Local** D8 shape, copied (one form, defined there)                                                                                                                                                                                                                                                                                                                                                                               |
 | diff-review   | incomplete changes, cohesion, diff-scoped architecture, dependency norms, stale docs, project recipes | local: `review_changes(changes:{base}, project, path)`, no `sections` (omitted = every registered section); external (MR not checked out — tree lacks its code): no `review_changes`, plan line `diff-review: judged from the MR diff hunks — review_changes not run (MR code not in local tree)`. Naming is D8's own call → this answer's `naming` section not reported again; architecture findings (+ `change.nonLocal`, `change.resolved`; never `change.persisting`) → `$architecture-diagnostics` Phase 3h decides each (classification + its `repair/<family>.md`), not this skill's evidence/fix gate — never re-judge or hedge them; severity follows `tier` (critical > active > structural), `change.touchedActive` = high; norms: list every `MISFIT` (edge + `expectedPath`), note `exclusionsUnchecked`; docReferences: each `referencing` / `brokenIntroduced` row = doc section to update in this MR; recipeTriggers, recipeReview → **Project recipes** below |
 
+**Batch, then count.** The Flow's scan batch goes out before any finding is
+written; `review_changes` answers none of the other dimensions. After it print,
+before the recipe step:
+`SCANNED callers <n> · similar <n> · documents <n> · cycles <n> · tests <n> · naming <n> · diff <n>`
+— n = calls made. A 0 without a rule 10 reason → make the call, print the line
+again.
+
 **Project recipes** (part of diff-review; project without a recipes collection →
 skip):
 
@@ -201,15 +209,22 @@ Exceeded → narrow scope with user, never silently truncate coverage.
 Contract shape + conventions + degradation:
 [references/delivery-contract.md](./references/delivery-contract.md).
 
-**Local:** chat report — findings by severity (major first), observations,
-dimensions-skipped notes. Findings use the comment body, link = plain
-`path:line`. No posting. **Project rules + D8 naming override the severity
-grouping, local too:** emit exactly this block, both headings, copied, one
-finding per line — plan-only answers too, NOW, slots filled from verdicts
-already in context (else `[planned; not run]`); "the block must follow the
-format" = block not emitted:
+**Local:** chat report — findings by severity (major first), observations.
+Findings use the comment body, link = plain `path:line`. No posting. **Checks,
+Project rules + D8 naming override the severity grouping, local too:** emit
+exactly this block, all three headings, copied, one finding per line — plan-only
+answers too, NOW, slots filled from verdicts already in context (else
+`[planned; not run]`); "the block must follow the format" = block not emitted:
 
 ```
+### Checks
+callers: <changed symbols looked up> → <who depends on them; what breaks | nothing breaks>
+similar code: <what was compared> → <sibling needing the same edit, file | none>
+documents: <concepts looked up> → <contradicted statement, file:line | none>
+cycles: <directories> → <new cycle | none>
+tests: <changed symbols> → <test file per symbol | none>
+history and ownership: <fact | nothing unusual>
+
 ### Project rules
 RECIPE <recipe path> → violated: <file:line> | followed: <evidence, file:line> | not applicable: <reason>
 listed: <n>; opened: <n>; without a review condition, not checked: <n>
@@ -228,6 +243,10 @@ The verdict word appears only as the group heading, never in a finding line (no
 tool names either). `<relPath>:<line>` comes from `review.findings[]`; a count
 or line number the review answer lacks → `n/a`. The summary never names the
 review mode.
+
+**`### Checks`, same block:** all six lines, each from its own answer; a line
+without one → rule 10 reason after the arrow. The only place for review limits
+besides "tests not run".
 
 **`### Project rules`, same block:** one `RECIPE` line per kept recipe, also
 when no rule is broken; the `listed:` line always. Project without a recipes

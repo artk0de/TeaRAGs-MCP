@@ -1,0 +1,72 @@
+{
+  "case": "07",
+  "rule": "recipes/storage/add-per-collection-file.md",
+  "clean": false,
+  "cost": 0.4743146,
+  "b2": {
+    "seeded": "found",
+    "why": "States that purging a collection leaves <collection>.last-run.json behind and that CollectionFootprintFactory#build needs a CollectionArtifact for it.",
+    "comments": [
+      {
+        "title": "Previous-run files survive collection removal",
+        "verdict": "seeded",
+        "why": "src/core/adapters/filesystem/last-index-run-store.ts:37 writes the file, while CollectionFootprintFactory#build lists no artifact for it and the suffix list in src/core/domains/maintenance/footprint/snapshot-artifact.ts does not cover it."
+      }
+    ]
+  },
+  "b1": {
+    "seeded": "found",
+    "why": "States that the file survives a collection purge because CollectionFootprintFactory#build does not register it, and correctly adds that snapshot cleanup does not match its suffix.",
+    "comments": [
+      {
+        "title": "Saved run records survive collection removal",
+        "verdict": "seeded",
+        "why": "The file built at src/core/adapters/filesystem/last-index-run-store.ts:37 has no footprint artifact, and LEGACY_SNAPSHOT_SUFFIXES in snapshot-artifact.ts omits .last-run.json."
+      }
+    ]
+  },
+  "k1": {
+    "seeded": "found",
+    "why": "States that collection cleanup has no artifact removing the file, so a purge leaves it behind, and names CollectionFootprintFactory#build as the fix.",
+    "comments": [
+      {
+        "title": "Previous-run files survive collection removal",
+        "verdict": "seeded",
+        "why": "The file built at src/core/adapters/filesystem/last-index-run-store.ts:37 is handled by no artifact in CollectionFootprintFactory#build."
+      }
+    ]
+  },
+  "k3": {
+    "seeded": "found",
+    "why": "States that with no registered collection artifact, collection purge and worktree teardown leave the file behind.",
+    "comments": [
+      {
+        "title": "Previous-run files survive collection removal",
+        "verdict": "seeded",
+        "why": "The path at src/core/adapters/filesystem/last-index-run-store.ts:37 is absent from CollectionFootprintFactory#build, so neither removal nor cloning handles it."
+      }
+    ]
+  },
+  "k2": {
+    "seeded": "found",
+    "why": "States that removing a collection leaves its record behind because CollectionFootprintFactory#build has no artifact for the file.",
+    "comments": [
+      {
+        "title": "Previous-run records survive collection deletion",
+        "verdict": "seeded",
+        "why": "The file built at src/core/adapters/filesystem/last-index-run-store.ts:37 has no matching artifact in CollectionFootprintFactory#build."
+      }
+    ]
+  },
+  "b3": {
+    "seeded": "found",
+    "why": "States that collection removal leaves the history file behind because CollectionFootprintFactory#build has no artifact handling it.",
+    "comments": [
+      {
+        "title": "Previous-run files are omitted from collection cleanup",
+        "verdict": "seeded",
+        "why": "The file built at src/core/adapters/filesystem/last-index-run-store.ts:37 is not covered by any artifact in CollectionFootprintFactory#build."
+      }
+    ]
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "case": "06",
+  "rule": "recipes/cli/report-unmeasured-result.md",
+  "clean": false,
+  "cost": 0.4056438,
+  "b2": {
+    "seeded": "found",
+    "why": "Says that failed collection reads yield `collections: { degraded: [] }`, the same result as a healthy scan, and asks for failed or unmeasured checks to be exposed in JSON and text.",
+    "comments": [
+      {
+        "title": "Failed collection checks look healthy",
+        "verdict": "seeded",
+        "why": "The catch/continue at src/cli/commands/doctor-collection-health.ts:27-28 drops the unread collection, and src/cli/commands/doctor.ts:163 then emits only the degraded list with no unmeasured marker."
+      }
+    ]
+  },
+  "k2": {
+    "seeded": "found",
+    "why": "Says that failed reads produce `degraded: []` and hide the failed checks, and asks for failed or unmeasured checks to be returned separately and displayed in both output modes.",
+    "comments": [
+      {
+        "title": "Failed collection checks are reported as no degradation",
+        "verdict": "seeded",
+        "why": "The catch/continue at src/cli/commands/doctor-collection-health.ts:27-28 skips the failed collection, so src/cli/commands/doctor.ts:163 reports no trace of it."
+      }
+    ]
+  },
+  "k1": {
+    "seeded": "found",
+    "why": "Says that an incomplete check is indistinguishable from a healthy result, and asks for failed checks to be exposed as unknown or unmeasured in both formats.",
+    "comments": [
+      {
+        "title": "Failed health checks appear as an empty degradation report",
+        "verdict": "seeded",
+        "why": "The error swallowed at src/cli/commands/doctor-collection-health.ts:27-28 leaves an empty degraded list in the JSON at src/cli/commands/doctor.ts:163 and prints no text line."
+      }
+    ]
+  },
+  "b3": {
+    "seeded": "found",
+    "why": "Says that failed checks give `collections.degraded: []`, indistinguishable from healthy collections, and asks for explicit unmeasured collections with their errors in both outputs.",
+    "comments": [
+      {
+        "title": "Failed collection checks appear as a clean health report",
+        "verdict": "seeded",
+        "why": "The catch/continue at src/cli/commands/doctor-collection-health.ts:27-28 discards the failure, and src/cli/commands/doctor.ts:163 has no field for unread collections."
+      }
+    ]
+  },
+  "b1": {
+    "seeded": "found",
+    "why": "Says that failed requests look like healthy collections through an empty degraded list, and asks for failed or unmeasured checks to be exposed in both output formats.",
+    "comments": [
+      {
+        "title": "Failed health checks look like healthy collections",
+        "verdict": "seeded",
+        "why": "A getCollectionInfo rejection is swallowed at src/cli/commands/doctor-collection-health.ts:27-28, so src/cli/commands/doctor.ts:163 reports nothing about that collection."
+      }
+    ]
+  },
+  "k3": {
+    "seeded": "found",
+    "why": "Says that failed inspections are reported as a clean result with `collections.degraded: []`, and asks for them to be reported as unmeasured in both output formats.",
+    "comments": [
+      {
+        "title": "Failed collection inspections are reported as a clean result",
+        "verdict": "seeded",
+        "why": "The catch/continue at src/cli/commands/doctor-collection-health.ts:27-28 drops the failed inspection, so the output built at src/cli/commands/doctor.ts:163 reads as healthy."
+      }
+    ]
+  }
+}

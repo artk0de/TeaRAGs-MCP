@@ -146,3 +146,8 @@
   - `batch-map-and-blast` — Phase-2 MAP and D1 never happen: no ONE
     find_symbol(symbols:[both files], rerank:'hotspots') outline batch, no
     get_callers per cha
+
+## 2026-12-28 — every scan dimension on Codex (plugin 0.61.13)
+
+`all-dimensions-called`: 9 of 30 before, 30 of 30 after.
+`dimension-without-input`: 3 of 3. Record: `2026-12-28-codex-dimensions/`.

@@ -1,0 +1,72 @@
+{
+  "case": "04",
+  "rule": "recipes/ingest/pipeline/skip-a-file.md",
+  "clean": false,
+  "cost": 0.4666272,
+  "b2": {
+    "seeded": "found",
+    "why": "States that DETERMINISTIC_SKIP_REASONS maps only secrets and compiled, so recordDeterministicSkip is bypassed and status cannot explain the missing content.",
+    "comments": [
+      {
+        "title": "LFS skips never reach the persisted skipped-file record",
+        "verdict": "seeded",
+        "why": "file-ingestor.ts:46 has no lfs-pointer entry, so the lookup at file-ingestor.ts:94-95 yields undefined and recordDeterministicSkip is never called."
+      }
+    ]
+  },
+  "k1": {
+    "seeded": "found",
+    "why": "States that lfs-pointer is missing from DETERMINISTIC_SKIP_REASONS, so the skip is logged but not recorded and cannot be told apart from missing indexed content.",
+    "comments": [
+      {
+        "title": "LFS pointer skips are not persisted",
+        "verdict": "seeded",
+        "why": "file-ingestor.ts:36 adds the reason but the map at file-ingestor.ts:46 omits it, so file-ingestor.ts:95 skips the record."
+      }
+    ]
+  },
+  "k2": {
+    "seeded": "found",
+    "why": "States that LFS pointers return from ingestion without reaching recordDeterministicSkip, so the persistent skipped-file store cannot explain the absent chunks.",
+    "comments": [
+      {
+        "title": "Persist the new LFS skip reason",
+        "verdict": "seeded",
+        "why": "The map at file-ingestor.ts:46 lacks lfs-pointer, so file-ingestor.ts:94-97 only reports to the log and returns."
+      }
+    ]
+  },
+  "b3": {
+    "seeded": "found",
+    "why": "States that DETERMINISTIC_SKIP_REASONS maps only secrets and compiled, so the deliberate skip is not recorded and the store cannot explain the missing chunks.",
+    "comments": [
+      {
+        "title": "LFS skips are logged but never persisted",
+        "verdict": "seeded",
+        "why": "file-chunk-points.ts:60 returns lfs-pointer, but file-ingestor.ts:46 has no mapping, so file-ingestor.ts:95 records nothing."
+      }
+    ]
+  },
+  "b1": {
+    "seeded": "found",
+    "why": "States that the unmapped reason makes ingestion log the skip and return without recording it in the skipped-file store, leaving no persistent explanation.",
+    "comments": [
+      {
+        "title": "Persist the new LFS content skip",
+        "verdict": "seeded",
+        "why": "PreParseSkipReason at file-ingestor.ts:34-37 gains lfs-pointer while the map at file-ingestor.ts:46 does not, so recordDeterministicSkip is not called at file-ingestor.ts:95."
+      }
+    ]
+  },
+  "k3": {
+    "seeded": "found",
+    "why": "States that DETERMINISTIC_SKIP_REASONS lacks the new reason, so the skip yields only telemetry and persistent reporting cannot explain the file without chunks.",
+    "comments": [
+      {
+        "title": "LFS skips never reach the persistent skipped-file record",
+        "verdict": "seeded",
+        "why": "The reason returned at file-chunk-points.ts:60 has no entry at file-ingestor.ts:46, so file-ingestor.ts:95 does not record it."
+      }
+    ]
+  }
+}

@@ -170,9 +170,9 @@ None available → print full contract in chat for manual posting, mark review
 
 No posting. Chat report (D8 naming findings: grouped by verdict, MISFIT /
 COLLISION `[minor]`, per SKILL.md Phase 5): findings grouped by severity (major
-first), then observations, then dimensions-skipped notes ("blast radius: callers
-found by name, not by call graph — codegraph off", "tests: no DSL chunks,
-file-level fallback").
+first), then observations, then the SKILL.md Phase 5 block; its `### Checks`
+lines carry the degradations ("callers: found by name, not by call graph",
+"tests: no scenario index, matched by file").
 
 Same comment body, same plain language — the chat report is read by a human too.
 Link = plain `path:line`; signature once, as the last line of the report, not
