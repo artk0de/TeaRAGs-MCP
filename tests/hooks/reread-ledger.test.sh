@@ -158,6 +158,28 @@ post s13 Read "$(read_in "$A")" "$(read_out "$A")"
 post s13 Bash "$(bash_in "sed -i '' 's/x/y/' a.ts")" '{"stdout":""}'
 pre s13 Read "$(read_in "$A")"
 silent; note $? "Bash sed -i drops the file's entries"
+# A redirect into $TMPDIR is what the core rule asks for: it says nothing about the files read so far (34g46.2).
+for w in 'npm test > "$TMPDIR/o" 2>&1; tail "$TMPDIR/o"' 'npm test >${TMPDIR:-/tmp}/o 2>&1' 'D=/tmp/x; npm test > $D/o' 'npm test > ~/o.log'; do
+  post s13t Read "$(read_in "$A" 1 30)" "$(jq -cn --rawfile c "$A" '{file:{content:$c,startLine:1,numLines:30}}')"
+  post s13t Bash "$(bash_in "$w")" '{"stdout":"ok"}'
+  pre s13t Bash "$(bash_in 'sed -n 1,30p a.ts')"; noted "of a.ts already returned"; note $? "Bash: the ledger survives $w"
+done
+# Reading the stash moves no file; every other stash command does.
+for w in 'git stash list; git status --porcelain' "git stash show --stat 'stash@{0}'" 'git -C . stash list'; do
+  post s13v Read "$(read_in "$A" 1 30)" "$(jq -cn --rawfile c "$A" '{file:{content:$c,startLine:1,numLines:30}}')"
+  post s13v Bash "$(bash_in "$w")" '{"stdout":"ok"}'
+  pre s13v Bash "$(bash_in 'sed -n 1,30p a.ts')"; noted "of a.ts already returned"; note $? "Bash: the ledger survives $w"
+done
+for w in 'git stash' 'git stash pop' 'git stash push -- src' 'git -C . stash pop' 'git -C . checkout main'; do
+  post s13w Read "$(read_in "$A" 1 30)" "$(jq -cn --rawfile c "$A" '{file:{content:$c,startLine:1,numLines:30}}')"
+  post s13w Bash "$(bash_in "$w")" '{"stdout":"ok"}'
+  pre s13w Bash "$(bash_in 'sed -n 1,30p a.ts')"; silent; note $? "Bash: $w clears the ledger"
+done
+post s13t Bash "$(bash_in 'npm test > "$SOMEWHERE_UNKNOWN/o"')" '{"stdout":"ok"}'
+pre s13t Bash "$(bash_in 'sed -n 1,30p a.ts')"; silent; note $? "Bash: a target that cannot be resolved still clears it"
+post s13u Read "$(read_in "$A" 1 30)" "$(jq -cn --rawfile c "$A" '{file:{content:$c,startLine:1,numLines:30}}')"
+post s13u Bash "$(bash_in 'D='"$REPO"'; echo x > $D/a.ts')" '{"stdout":""}'
+pre s13u Bash "$(bash_in 'sed -n 1,30p a.ts')"; silent; note $? "Bash: a write through a variable to the read file drops its entries"
 post s14 Read "$(read_in "$A")" "$(read_out "$A")"
 post s14 Bash "$(bash_in "printf x >> a.ts")" '{"stdout":""}'
 pre s14 Read "$(read_in "$A")"
@@ -703,6 +725,51 @@ QCUT="$(qwen_grep 90 "$QG4")
 [50 lines truncated] ..."
 hrun qwen "$(qwen_ev PostToolUse qc3 grep_search '{"pattern":"shared.*[0-9]","path":"'"$REPO"'","limit":40}' "$(json_text "$QCUT")" "Found 90 matches (truncated)")"
 post_context 'first 40 hits' 'limit:'; note $? "qwen: a cut result says so and names the parameter that lifts the cap"
+# A test / lint / build run piped into a filter loses its other lines, and Qwen Code runs it again for them
+# (bd tea-rags-mcp-67dya): the hook saves the whole output beside the pipe and names the file when lines were cut.
+SUITE="$REPO/run-tests.sh"
+printf '#!/bin/sh\necho run >> "%s/suite-runs"\ni=0\nwhile [ $i -lt 3000 ]; do i=$((i+1)); echo "ok $i"; done\necho "not ok on stderr" >&2\nexit 1\n' "$REPO" > "$SUITE"; chmod +x "$SUITE"
+yolo() { jq -c '. + {permission_mode: "yolo"}'; }
+qsh() { hrun qwen "$(qwen_ev PreToolUse "$1" run_shell_command "$(bash_in "$2")" | yolo)"; }
+saved() { updated | jq -r '.command // empty'; }
+for c in './run-tests.sh 2>&1 | tail -5' 'cd sub && ../run-tests.sh 2>&1 | grep -E "ok 7$|x|y"' './run-tests.sh 2>&1 | head -3' 'npx tsc --noEmit | head -20; echo "exit $?"' \
+  'npx prettier --check a.ts 2>&1 | tail -5' 'npx biome check a.ts | tail -8' 'npx vitest run |& tail -4' 'npx vitest run 2>/dev/null | tail -4' \
+  'set -o pipefail; npx vitest run | tail -4' 'for i in 1 2; do npx vitest run | tail -4; done' 'for i in 1 2; do npx vitest run; done 2>&1 | tail -4' \
+  '(cd sub && npx vitest run) 2>&1 | tail -4' '{ npx tsc --noEmit; npx eslint src; } 2>&1 | tail -4' 'npx vitest run | node parse.js' '$BIN/vitest run | tail -4' 'git diff --name-only | xargs npx eslint | tail -4' 'npx vitest run | tail; echo ${PIPESTATUS[0]}' 'python3 -m pytest -q | tail -3' \
+  "$(printf 'cat > x.py <<EOF\nit'"'"'s | a (test\nEOF\npython3 x.py && npx vitest run | tail -4')" "$(printf 'npx vitest run 2>&1 |\n  tail -4')"; do
+  qsh qo1 "$c"
+  saved | grep -qF "tee -a '$STATE/"; note $? "qwen: the whole output is saved: $c"
+done
+qsh qo2 './run-tests.sh 2>&1 | head -3'; HEADCMD=$(saved)
+[ "$(cd "$REPO" && bash -c "$HEADCMD" 2>&1)" = "$(printf 'ok 1\nok 2\nok 3')" ]; note $? "qwen: the saved run prints what the asked command prints, nothing more"
+FULL=$(printf '%s' "$HEADCMD" | sed -n "s/.*tee -a '\([^']*\)'.*/\1/p")
+[ "$(grep -c '' "$FULL")" = 3001 ] && grep -qF 'not ok on stderr' "$FULL"; note $? "qwen: … and the file holds every line, though head closed the pipe"
+QOUT=$(printf 'Output: %s\nExecution Error: (none)\nExit Code: 0\nSignal: (none)' "$(printf 'ok 1\nok 2\nok 3')")
+hrun qwen "$(qwen_ev PostToolUse qo2 run_shell_command "$(bash_in "$HEADCMD")" "$(json_text "$QOUT")" "")"
+post_context "$FULL" '3001 lines' 'run it again only after an edit'; note $? "qwen: a cut run names its file and line count"
+qsh qo3 'npx vitest run a.test.ts 2>&1 | tail -4; npx eslint src | tail -4'
+[ "$(saved | grep -oF "tee -a '" | wc -l | tr -d ' ')" = 2 ] && [ "$(saved | grep -oE "run-[0-9a-f]+\.log" | sort -u | wc -l | tr -d ' ')" = 2 ]; note $? "qwen: two runs in one command → two files"
+printf 'ok 1\nok 2\nok 3\n' > "$FULL"
+hrun qwen "$(qwen_ev PostToolUse qo2 run_shell_command "$(bash_in "$HEADCMD")" "$(json_text "$QOUT")" "")"
+hquiet qwen; note $? "qwen: nothing was cut → silent"
+for c in 'npx vitest run a.test.ts' 'npx vitest run > out.txt 2>&1; tail out.txt' 'npx vitest run 2>&1 | tee log | tail -4'  \
+  'git log --oneline | head -5' 'cat a.ts | grep vitest' 'npx vitest run | tail -4; echo ${PIPESTATUS[1]}' 'ls node_modules/vitest | tail -4' \
+  'echo "npx vitest run | tail -4"' "$(printf 'cat > x.sh <<EOF\nnpx vitest run | tail -4\nEOF')"; do
+  qsh qo4 "$c"; [ -z "$(updated)" ]; note $? "qwen: left as asked: $(printf '%s' "$c" | head -1)"
+done
+qsh qo7 'for i in 1 2; do ./run-tests.sh 2>&1 | tail -1; done'; LOOP=$(saved); LFILE=$(printf '%s' "$LOOP" | sed -n "s/.*tee -a '\([^']*\)'.*/\1/p")
+(cd "$REPO" && bash -c "$LOOP" >/dev/null 2>&1); [ "$(grep -c '' "$LFILE")" = 6002 ]; note $? "qwen: a loop saves every round, not the last one"
+qsh qo7 'for i in 1 2; do ./run-tests.sh 2>&1 | tail -1; done'; [ ! -s "$LFILE" ]; note $? "qwen: … and asking for it again starts the file anew"
+qsh qo8 './run-tests.sh |& tail -1'; [ "$(cd "$REPO" && bash -c "$(saved)")" = 'not ok on stderr' ]; note $? "qwen: |& keeps stderr in the filter"
+OUT=$(qwen_ev PreToolUse qo9 run_shell_command "$(bash_in 'cat big.ts; npx vitest run | tail -4')" | yolo | TEA_RAGS_BIN=/nonexistent TEA_RAGS_HOOK_STATE_DIR="$STATE" node "$ROOT/harness/qwen/tea-rags/scripts/reread-ledger.mjs" --harness qwen 2>/dev/null)
+saved | grep -qF "tee -a '"; note $? "qwen: the output is saved when tea-rags itself does not answer"
+mkdir -p "$STATE/reread-qwen-qoa"; : > "$STATE/reread-qwen-qoa/turn"; printf 'broken' > "$STATE/reread-qwen-qoa/drift"
+qsh qoa 'npx vitest run | tail -4'; saved | grep -qF "tee -a '"; note $? "qwen: … and when the session's ledger is damaged"
+hrun qwen "$(qwen_ev PreToolUse qo5 run_shell_command "$(bash_in 'npx vitest run | tail -4' | jq -c '. + {timeout: 90000, description: "d"}')" | yolo)"
+[ "$(updated | jq -c '[.timeout,.description]')" = '[90000,"d"]' ]; note $? "qwen: the call's other arguments are kept"
+hrun qwen "$(qwen_ev PreToolUse qo5 run_shell_command "$(bash_in 'npx vitest run | tail -4')" | jq -c '. + {permission_mode: "default"}')"
+hquiet qwen; note $? "qwen: outside yolo mode left as asked (an added command would cost a permission question)"
+pre qo6 Bash "$(bash_in 'npx vitest run | tail -4')"; ! printf '%s' "$OUT" | grep -qF updatedInput; note $? "claude: a shell command is never rewritten"
 export FAKE_OUT='{"indexed":false}'
 unset FAKE_OUTLINE
 
