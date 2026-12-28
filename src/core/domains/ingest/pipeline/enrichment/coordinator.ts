@@ -68,6 +68,7 @@ import {
   runCoverageOf,
   type EnrichmentRunSpec,
 } from "./run-spec.js";
+import { timeEnrichmentStep } from "./step-durations.js";
 import type { EnrichmentProvider, ProviderContext } from "./types.js";
 
 const EMPTY_METRICS: EnrichmentMetrics = {
@@ -1056,13 +1057,13 @@ export class EnrichmentCoordinator {
     // run's deferred chunk pass reads, and its terminal chunk marker would land
     // under this run's `_run` pointer. A run whose completion never started has
     // nothing to wait for.
+    const stepDurationsMs: Record<string, number> = {};
     const previousCompletion = this.currentRun?.inFlightCompletion;
     if (previousCompletion) {
-      const waitStartedAt = Date.now();
-      await previousCompletion;
+      await timeEnrichmentStep(stepDurationsMs, "previousRunAwait", async () => previousCompletion);
       pipelineLog.enrichmentPhase("RECOMPUTE_AWAIT_PREVIOUS_RUN", {
         collection: physicalCollectionName,
-        durationMs: Date.now() - waitStartedAt,
+        durationMs: stepDurationsMs.previousRunAwait,
       });
     }
 
@@ -1080,17 +1081,20 @@ export class EnrichmentCoordinator {
     // Behind a barrier: the skip stamps read here decide which stamps the run
     // retires and which it need not write again, and a write still queued would
     // be missed (bd tea-rags-mcp-pb435).
-    const barrier = await this.markerStore.awaitQueuedPayloadWrites(physicalCollectionName);
+    const barrier = await timeEnrichmentStep(stepDurationsMs, "queuedWritesAwait", async () =>
+      this.markerStore.awaitQueuedPayloadWrites(physicalCollectionName),
+    );
     const stampsConfirmed = barrier.kind === "drained";
-    const scrollStartedAt = Date.now();
     const scopeFilter = recomputeScopePointFilter(languages, handedOverRelPaths);
     const skipStamps = new RecomputeSkipStamps(this.providersOf(matched));
-    const stored = await this.scrollStoredChunks(physicalCollectionName, absolutePath, scopeFilter, skipStamps);
+    const stored = await timeEnrichmentStep(stepDurationsMs, "recomputeScroll", async () =>
+      this.scrollStoredChunks(physicalCollectionName, absolutePath, scopeFilter, skipStamps),
+    );
     pipelineLog.enrichmentPhase("RECOMPUTE_SCROLL", {
       collection: physicalCollectionName,
       chunks: stored.items.length,
       files: stored.fileCount,
-      durationMs: Date.now() - scrollStartedAt,
+      durationMs: stepDurationsMs.recomputeScroll,
       ...(languages && languages.length > 0 ? { languages: [...languages] } : {}),
       ...(handedOverRelPaths && handedOverRelPaths.size > 0 ? { handedOverPaths: handedOverRelPaths.size } : {}),
     });
@@ -1098,10 +1102,12 @@ export class EnrichmentCoordinator {
     // The file phase's batches, the same bounded size the live pipeline uses, so
     // a whole-repo recompute cannot hand a provider one enormous dispatch.
     const feedBatches = inBatches(stored.items, RECOMPUTE_BATCH_SIZE);
-    await this.retireSkipStamps(
-      physicalCollectionName,
-      skipStamps,
-      skipStamps.retirements(feedBatches, absolutePath, stampsConfirmed),
+    await timeEnrichmentStep(stepDurationsMs, "skipStampRetire", async () =>
+      this.retireSkipStamps(
+        physicalCollectionName,
+        skipStamps,
+        skipStamps.retirements(feedBatches, absolutePath, stampsConfirmed),
+      ),
     );
 
     // The recompute's own writes to a provider's per-file store are ADDITIVE —
@@ -1151,15 +1157,17 @@ export class EnrichmentCoordinator {
         providers: [...forceProviderSet],
         files: eligibilityMap.size,
       });
-      forcedRepaired = await this.runRepairPass(
-        physicalCollectionName,
-        absolutePath,
-        eligibilityMap,
-        undefined,
-        forceProviderSet,
-        (providerKey) => storeReadFailedProviderKeys.add(providerKey),
-        undefined,
-        (providerKey, error) => failedProviderErrors.set(providerKey, error),
+      forcedRepaired = await timeEnrichmentStep(stepDurationsMs, "forcedRepair", async () =>
+        this.runRepairPass(
+          physicalCollectionName,
+          absolutePath,
+          eligibilityMap,
+          undefined,
+          forceProviderSet,
+          (providerKey) => storeReadFailedProviderKeys.add(providerKey),
+          undefined,
+          (providerKey, error) => failedProviderErrors.set(providerKey, error),
+        ),
       );
       // The synthetic eligibility map must not DISPLACE the run's hash stamp:
       // `runRepairPass` captures its `scanned` as `runContentHashes`, and this
@@ -1220,7 +1228,7 @@ export class EnrichmentCoordinator {
       collection: physicalCollectionName,
       unchangedStamps: applier?.unchangedSkipStamps ?? 0,
     });
-    return metrics;
+    return { ...metrics, stepDurationsMs: { ...stepDurationsMs, ...metrics.stepDurationsMs } };
   }
 
   /**
@@ -1777,12 +1785,16 @@ export class EnrichmentCoordinator {
       // The run's own hashes and coverage (bd tea-rags-mcp-kv08a): a doc file
       // missing from the hashes is gone only when the run covered every file.
       const runCoversCorpus = run.runCoverage === "wholeCorpus" && run.languages.length === 0;
-      await this.completeCollectionOf(providers, run.handle.absolutePath, {
-        collectionName: physicalCollectionName,
-        ...fileContentHashesOption(run.filePhase.runContentHashes, run.contentHashesComplete),
-        ...(runCoversCorpus ? { runCoversCorpus } : {}),
-        ...subCollectionDocFilesOption(run.subCollectionDocFiles),
-      });
+      const stepDurationsMs = { ...metrics.stepDurationsMs };
+      await timeEnrichmentStep(stepDurationsMs, "collectionCompletion", async () =>
+        this.completeCollectionOf(providers, run.handle.absolutePath, {
+          collectionName: physicalCollectionName,
+          ...fileContentHashesOption(run.filePhase.runContentHashes, run.contentHashesComplete),
+          ...(runCoversCorpus ? { runCoversCorpus } : {}),
+          ...subCollectionDocFilesOption(run.subCollectionDocFiles),
+        }),
+      );
+      metrics.stepDurationsMs = stepDurationsMs;
       run.resolveDone(metrics);
       return metrics;
     } catch (error) {

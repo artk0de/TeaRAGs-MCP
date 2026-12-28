@@ -1981,7 +1981,16 @@ export class IndexingOps {
       await this.refreshStatsOf(async () => aliasCollectionName, { keepRecordedFieldKeys: true });
       throw error;
     }
+    const statsRefreshStartedAt = Date.now();
     await this.refreshRunStats(target);
+    if (enrichmentMetrics) {
+      // A full collection scroll, and no enrichment run times it (bd tea-rags-mcp-pb435).
+      const statsRefresh = Date.now() - statsRefreshStartedAt;
+      enrichmentMetrics = {
+        ...enrichmentMetrics,
+        stepDurationsMs: { ...enrichmentMetrics.stepDurationsMs, statsRefresh },
+      };
+    }
     // The recompute rebuilt EDGES for every point of the selected languages and
     // nothing else — point ids never moved — so only the two edge axes may
     // advance. Claiming `grammar` / `chunking` here would silence a hint that

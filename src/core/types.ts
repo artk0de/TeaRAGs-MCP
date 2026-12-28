@@ -266,6 +266,12 @@ export interface EnrichmentMetrics {
   /** First 10 unmatched paths for diagnosing issues */
   missedPathSamples: string[];
   /**
+   * Wall time of each serial step of the run, in the order they ended. A step
+   * the run did not take has no key. `--force-enrichments` adds the recompute's
+   * own steps before them and `statsRefresh` after them.
+   */
+  stepDurationsMs?: Record<string, number>;
+  /**
    * Provider-specific counters keyed by `provider.key`. Coordinator
    * collects via the optional `provider.getRunMetrics()` hook. Absent
    * when no provider exposes it.

@@ -297,6 +297,29 @@ describe("formatIndexStatusJson", () => {
     expect(o.enrichmentMetrics).toBeDefined();
   });
 
+  it("carries the per-step durations of the enrichment run, and no key for a run that timed none", () => {
+    const enrichmentMetrics = {
+      prefetchDurationMs: 0,
+      streamingApplies: 0,
+      flushApplies: 0,
+      chunkChurnDurationMs: 0,
+      totalDurationMs: 50,
+      matchedFiles: 0,
+      missedFiles: 0,
+      missedPathSamples: [],
+    };
+    const report = (metrics: IndexStatus["enrichmentMetrics"]) =>
+      formatIndexStatusJson({ ...baseStatus, enrichmentMetrics: metrics }, { path: "/p" }) as {
+        enrichmentMetrics: Record<string, unknown>;
+      };
+
+    const stepDurationsMs = { recomputeScroll: 7, statsRefresh: 40 };
+    expect(report({ ...enrichmentMetrics, stepDurationsMs }).enrichmentMetrics.stepDurationsMs).toEqual(
+      stepDurationsMs,
+    );
+    expect(report(enrichmentMetrics).enrichmentMetrics).not.toHaveProperty("stepDurationsMs");
+  });
+
   it("omits indexSizeBytes when absent", () => {
     const o = formatIndexStatusJson(baseStatus, { path: "/p" }) as Record<string, unknown>;
     expect(o.indexSizeBytes).toBeUndefined();

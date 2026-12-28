@@ -43,6 +43,7 @@ import type { CodegraphPayloadHealRunner } from "./codegraph-payload-heal.js";
 import type { FilePhase } from "./file-phase.js";
 import type { EnrichmentMarkerStore } from "./marker-store.js";
 import { isRunFatalEnrichmentError } from "./provider-failure.js";
+import { timeEnrichmentStep } from "./step-durations.js";
 import type { ChunkFinalInput, EnrichmentProvider, ProviderContext } from "./types.js";
 
 export interface CompletionRunnerDeps {
@@ -219,6 +220,8 @@ export class CompletionRunner {
    * holds one runner across runs, so `run` clears this before anything adds to it.
    */
   private readonly pass1AggregateReadFailures = new Set<string>();
+  /** Step durations of the run in progress; `run` allocates a new map each time. */
+  private stepDurationsMs: Record<string, number> = {};
 
   constructor(private readonly deps: CompletionRunnerDeps) {}
 
@@ -237,11 +240,11 @@ export class CompletionRunner {
    * does not report use-before-declaration inside a nested function.
    */
   private async timedStep<T>(step: string, stepBody: () => Promise<T>): Promise<T> {
-    const startedAt = Date.now();
+    const { stepDurationsMs } = this;
     try {
-      return await stepBody();
+      return await timeEnrichmentStep(stepDurationsMs, step, stepBody);
     } finally {
-      pipelineLog.enrichmentPhase("COMPLETION_STEP", { step, durationMs: Date.now() - startedAt });
+      pipelineLog.enrichmentPhase("COMPLETION_STEP", { step, durationMs: stepDurationsMs[step] });
     }
   }
 
@@ -279,14 +282,17 @@ export class CompletionRunner {
     // Run-scoped, and this is the only run-start seam the runner has — run 2 must
     // not inherit run 1's failed read (bd tea-rags-mcp-weno4).
     this.pass1AggregateReadFailures.clear();
+    this.stepDurationsMs = {};
 
     // Which terminal levels are already written — read only by the failure path
     // below (bd tea-rags-mcp-39xca.11).
     let terminalMarkers: CompletionTerminalMarkerProgress = { kind: "noLevelWritten" };
     try {
       // 1. drain prefetch (no-op) + drain streaming fileWork
-      await filePhase.awaitPrefetch();
-      await filePhase.drain();
+      await timeEnrichmentStep(this.stepDurationsMs, "fileDrain", async () => {
+        await filePhase.awaitPrefetch();
+        await filePhase.drain();
+      });
 
       // 2‖3 OVERLAP: the out-of-window file backfill (re-enrich of files the 12mo
       // streaming window missed — the serial tail's dominant cost) depends only on
@@ -380,6 +386,7 @@ export class CompletionRunner {
       //     must not hold the run's verdict back. Times itself when it applies.
       await this.runCodegraphStorageCompaction(physicalCollectionName, codegraphHeal);
 
+      metrics.stepDurationsMs = this.stepDurationsMs;
       pipelineLog.enrichmentPhase("ALL_COMPLETE", { ...metrics });
       return metrics;
     } catch (error) {

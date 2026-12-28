@@ -280,6 +280,7 @@ export function formatIndexStatusJson(status: IndexStatus, extra: FormatIndexSta
       totalDurationMs: m.totalDurationMs,
       prefetchDurationMs: m.prefetchDurationMs,
       chunkChurnDurationMs: m.chunkChurnDurationMs,
+      ...(m.stepDurationsMs ? { stepDurationsMs: m.stepDurationsMs } : {}),
     };
   }
 

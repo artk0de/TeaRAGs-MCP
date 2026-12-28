@@ -452,6 +452,12 @@ DEBUG=1 tea-rags index-codebase --project <alias> --wait-enrichments --force-enr
   `{"measured": true, "failed": [...], "degraded": [...]}`. So check
   `outcome.measured` before reading `outcome.failed` — an empty `failed` on a
   detached run would mean "nobody looked", not "nothing broke".
+- **`enrichmentMetrics.stepDurationsMs` in the `--json` result says which step a
+  recompute spent its time in** (`recomputeScroll`, `forcedRepair`,
+  `fileFinalize`, the marker writes, `collectionCompletion`, `statsRefresh` …).
+  Compare it before opening the pipeline log. Only a `--force-enrichments` run
+  carries it for certain: an ordinary run enriches in the background and has no
+  `enrichmentMetrics`. The figures are the main collection's.
 - **`--json` does NOT carry the codegraph resolve breakdown**, and neither does
   the MCP `get_index_status` formatter or the pipeline debug log.
   `resolveSuccessRate` per receiver kind is rendered by **`prime`**, under

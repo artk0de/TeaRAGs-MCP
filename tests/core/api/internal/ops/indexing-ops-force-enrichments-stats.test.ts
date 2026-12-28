@@ -94,4 +94,12 @@ describe("IndexingOps — statistics refresh of --force-enrichments", () => {
 
     expect(savedKeys).toEqual([RECORDED_KEYS]);
   });
+
+  it("adds the refresh to the step durations the recompute reported", async () => {
+    recomputeEnrichments.mockResolvedValue({ matchedFiles: 0, stepDurationsMs: { recomputeScroll: 7 } });
+
+    const stats = await ops().run("/repo", { forceEnrichments: ["git"] });
+
+    expect(stats.enrichmentMetrics?.stepDurationsMs).toEqual({ recomputeScroll: 7, statsRefresh: expect.any(Number) });
+  });
 });
