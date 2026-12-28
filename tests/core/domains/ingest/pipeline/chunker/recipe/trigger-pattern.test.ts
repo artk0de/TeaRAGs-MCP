@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { recipeTriggerMatcher } from "../../../../../../../src/core/domains/explore/index.js";
 import { findTriggerPatternDefect } from "../../../../../../../src/core/domains/ingest/pipeline/chunker/recipe/trigger-pattern.js";
 
-/** CPU time, not wall time: a busy machine does not stretch it. */
+/** CPU time of this thread, not wall time: neither a busy machine nor other threads of the process stretch it. */
 const WORST_LINE_CPU_MS = 1500;
 
 describe("findTriggerPatternDefect", () => {
@@ -77,9 +77,9 @@ describe("findTriggerPatternDefect", () => {
     for (const regex of worst) {
       expect(findTriggerPatternDefect(regex)).toBeUndefined();
       const matches = recipeTriggerMatcher({ regex });
-      const cpuBefore = process.cpuUsage();
+      const cpuBefore = process.threadCpuUsage();
       expect(matches(line)).toBe(false);
-      expect(process.cpuUsage(cpuBefore).user / 1000).toBeLessThan(WORST_LINE_CPU_MS);
+      expect(process.threadCpuUsage(cpuBefore).user / 1000).toBeLessThan(WORST_LINE_CPU_MS);
     }
   });
 });

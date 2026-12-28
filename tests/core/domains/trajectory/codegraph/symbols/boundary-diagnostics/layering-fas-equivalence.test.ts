@@ -372,11 +372,11 @@ const SCALE_DAG_SIZE = 6000;
 const SCALE_CROSS_EDGE_COUNT = 60_000;
 const SCALE_BUDGET_MS = 1_500;
 
-/** CPU milliseconds (user + system) this process spent running `work`. */
+/** CPU milliseconds (user + system) this thread spent running `work`. */
 function cpuMillisecondsOf<T>(work: () => T): { result: T; cpuMs: number } {
-  const started = process.cpuUsage();
+  const started = process.threadCpuUsage();
   const result = work();
-  const spent = process.cpuUsage(started);
+  const spent = process.threadCpuUsage(started);
   return { result, cpuMs: (spent.user + spent.system) / 1_000 };
 }
 
