@@ -35,6 +35,7 @@ import type {
   EnrichmentCollectionCompletionOptions,
   EnrichmentRunCoverage,
 } from "../../../../contracts/types/provider.js";
+import { Semaphore } from "../../../../primitives/concurrency/index.js";
 import type { ChunkLookupEntry, EnrichmentMetrics, EnrichmentProgressCallback } from "../../../../types.js";
 import { pipelineLog } from "../infra/debug-log/index.js";
 import type { ChunkItem } from "../infra/index.js";
@@ -84,6 +85,21 @@ const EMPTY_METRICS: EnrichmentMetrics = {
  * memory and delay every payload write to the very end of the pass.
  */
 const RECOMPUTE_BATCH_SIZE = 500;
+
+/**
+ * Most files one store-repair dispatch carries (bd tea-rags-mcp-pb435). The
+ * executor bounds how many BATCHES' extraction records are resident, so an
+ * unsplit repair would hold the whole corpus' records at once.
+ */
+const REPAIR_BATCH_FILES = 500;
+
+/**
+ * Repair batches handed to the executor at once. Above its own bound on
+ * resident batches (two), so that bound stays the effective one and a freed
+ * slot always finds a batch waiting; low enough that a provider that cannot
+ * write stops the pass after a few batches rather than after the corpus.
+ */
+const REPAIR_BATCHES_IN_FLIGHT = 4;
 
 /** Runaway backstop for the recompute scroll — not a working cap. */
 const RECOMPUTE_SCROLL_HARD_CAP = 1_000_000;
@@ -559,10 +575,7 @@ export class EnrichmentCoordinator {
           // twice. The recovery path is isolated by design (enrichment-executor.ts)
           // and would pay a whole-graph overlay read per file this caller discards.
           try {
-            await this.executor.runFileBatch(provider, root, repair, {
-              collectionName: physicalCollectionName,
-              contentHashes: scanned,
-            });
+            await this.dispatchRepairBatches(physicalCollectionName, provider, root, repair, scanned);
           } catch (error) {
             if (!onProviderFailure || isRunFatalEnrichmentError(error)) throw error;
             pipelineLog.enrichmentPhase("REPAIR_PROVIDER_FAILED", {
@@ -582,6 +595,53 @@ export class EnrichmentCoordinator {
       if (release) await release().catch(() => undefined);
     }
     return repaired;
+  }
+
+  /**
+   * Walk one provider's repair set in bounded, evenly sized batches, settling
+   * only when every batch handed out has settled — the caller releases the
+   * daemon guard right after. Even sizes, not a runt tail: a batch below the
+   * executor's fan-out floor bypasses the absorb queue and would overtake the
+   * batches before it.
+   *
+   * The first failure stops further dispatches and is thrown once; a run-fatal
+   * one wins over an ordinary failure that settled earlier.
+   */
+  private async dispatchRepairBatches(
+    physicalCollectionName: PhysicalCollectionName,
+    provider: EnrichmentProvider,
+    root: string,
+    repair: readonly string[],
+    contentHashes: ReadonlyMap<string, string>,
+  ): Promise<void> {
+    this.executor.beginRepairDispatch?.(physicalCollectionName, repair.length);
+    const batchSize = Math.ceil(repair.length / Math.ceil(repair.length / REPAIR_BATCH_FILES));
+    const slots = new Semaphore(REPAIR_BATCHES_IN_FLIGHT);
+    const failures: unknown[] = [];
+    const dispatchBatch = async (paths: string[], release: () => void): Promise<void> => {
+      try {
+        await this.executor.runFileBatch(provider, root, paths, {
+          collectionName: physicalCollectionName,
+          contentHashes,
+        });
+      } catch (error) {
+        failures.push(error);
+      } finally {
+        release();
+      }
+    };
+
+    const dispatched: Promise<void>[] = [];
+    for (let i = 0; i < repair.length; i += batchSize) {
+      const release = await slots.acquire();
+      if (failures.length > 0) {
+        release();
+        break;
+      }
+      dispatched.push(dispatchBatch(repair.slice(i, i + batchSize), release));
+    }
+    await Promise.all(dispatched);
+    if (failures.length > 0) throw failures.find(isRunFatalEnrichmentError) ?? failures[0];
   }
 
   /**

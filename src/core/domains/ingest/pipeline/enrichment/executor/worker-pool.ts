@@ -283,6 +283,11 @@ export class WorkerPoolEnrichmentExecutor implements EnrichmentExecutor {
     else this.runRelPathsByCollection.delete(run.collection);
   }
 
+  /** Sizes the fan-out for a repair that runs before `beginRun`, by its own file count. */
+  beginRepairDispatch(collectionName: string, fileCount: number): void {
+    this.extractionFanout?.beginRun(collectionName, fileCount);
+  }
+
   async runFileBatch(
     provider: EnrichmentProvider,
     root: string,

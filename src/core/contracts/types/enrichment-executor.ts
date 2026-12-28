@@ -81,6 +81,18 @@ export interface EnrichmentExecutor {
   beginRun?: (run: EnrichmentRunHandle, fileCount?: number, runRelPaths?: readonly string[]) => void;
 
   /**
+   * Announces a store repair that dispatches `fileCount` files of a collection
+   * before any run is open on it (`EnrichmentCoordinator#runRepairPass`).
+   * Optional, like `beginRun`.
+   *
+   * The repair precedes `beginRun`, so without this it would inherit the
+   * previous run's fan-out width and its set of already-dispatched paths (bd
+   * tea-rags-mcp-pb435). It opens no run: which run is the collection's latest,
+   * and the language plan of a run still completing, stay as they are.
+   */
+  beginRepairDispatch?: (collectionName: string, fileCount: number) => void;
+
+  /**
    * Per-batch file enrichment for the streaming file phase.
    * Prefers `provider.streamFileBatch` when present; otherwise falls back to
    * `provider.buildFileSignals({ ...options, paths })`.
