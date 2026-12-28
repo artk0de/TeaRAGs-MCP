@@ -67,8 +67,9 @@ regenerates this package and commits it.
   `preToolUse` (`Write`) → `node scripts/recipe-gate.mjs --harness cursor` —
   `permission: "deny"` once per folder when the agent edits it without a
   `find_recipe` call; the repeated edit passes; `afterMCPExecution` records the
-  call and a `review_changes`; `stop` → `scripts/recipe-check.mjs`: rows of the
-  section `recipeTriggers` on the agent's own edits come back once as
+  call and a `review_changes`; `preCompact` has every folder asked about once
+  more; `stop` → `scripts/recipe-check.mjs`: rows of the section
+  `recipeTriggers` on the agent's own edits come back once as
   `followup_message`. Silent without a `type: recipes` collection. No MCP
   server.
 - `tea-rags/repair/`, `tea-rags/references/` — plugin files the skills link to.

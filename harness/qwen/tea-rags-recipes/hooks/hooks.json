@@ -14,6 +14,18 @@
         ]
       }
     ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/recipe-gate.mjs\" --harness qwen",
+            "timeout": 5,
+            "statusMessage": "TeaRAGs Recipes: ask again after a compaction"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "^mcp__.*[Tt][Ee][Aa][-_]?[Rr][Aa][Gg][Ss].*__(find_recipe|review_changes)$",

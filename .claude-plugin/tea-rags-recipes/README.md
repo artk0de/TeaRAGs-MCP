@@ -37,6 +37,8 @@ repeats the edit.
 - A call with `relativePath` covers the files of its folder. A folder below it
   needs a call of its own, because the answer is ranked by what the agent says
   it changes there. A call without `relativePath` covers nothing.
+- When the conversation is compacted or cleared, the rules read before are gone
+  from it, so each folder is asked about once more.
 - Silent in a project whose `.tea-rags/collections.yml` declares no collection
   of type `recipes`.
 - Never for `.md`, `.mdx` and `.txt` files, for files under `recipes/`, `.git`

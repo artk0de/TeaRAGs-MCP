@@ -132,6 +132,17 @@ const edit = async (harness: Harness, file: string | string[], extra?: Payload):
 const lookup = async (harness: Harness, args: Payload, extra?: Payload, failed?: boolean): Promise<GateRun> =>
   runGate(harness, JSON.stringify(lookupPayload(harness, args, extra, failed)));
 
+/** The event that tells the hook the conversation was compacted or cleared; Cursor has its own for compaction only. */
+function contextLossPayload(harness: Harness, source: string, extra: Payload = {}): Payload {
+  if (harness === "cursor") {
+    return { hook_event_name: "preCompact", conversation_id: "s1", trigger: "auto", workspace_roots: [root], ...extra };
+  }
+  return { hook_event_name: "SessionStart", source, session_id: "s1", cwd: root, ...extra };
+}
+
+const contextLoss = async (harness: Harness, source: string, extra?: Payload): Promise<GateRun> =>
+  runGate(harness, JSON.stringify(contextLossPayload(harness, source, extra)));
+
 describe.each(HARNESSES)("recipe-gate --harness %s", (harness) => {
   it("denies the first edit in a folder in the harness's own deny shape, naming the call to make", async () => {
     const run = await edit(harness, "src/app/a.ts");
@@ -250,6 +261,55 @@ describe.each(HARNESSES)("recipe-gate --harness %s", (harness) => {
       await runGate(harness, JSON.stringify(payload), { TEA_RAGS_HOOK_STATE_DIR: join(base, "not-a-dir/state") }),
     ).toMatchObject(allowed);
   });
+});
+
+describe.each(HARNESSES)("recipe-gate --harness %s — after the context is lost", (harness) => {
+  const sources = harness === "cursor" ? ["compact"] : ["compact", "clear"];
+
+  it.each(sources)("%s: a looked-up folder and a denied one each ask for a lookup once more", async (source) => {
+    await lookup(harness, { relativePath: "src/app/a.ts" });
+    expect((await edit(harness, "src/app/a.ts")).denied).toBe(false);
+    expect((await edit(harness, "src/other/c.ts")).denied).toBe(true);
+
+    const lost = await contextLoss(harness, source);
+    expect(lost).toMatchObject({ status: 0, stdout: harness === "cursor" ? "{}" : "", stderr: "" });
+
+    for (const file of ["src/app/a.ts", "src/other/c.ts"]) {
+      expect((await edit(harness, file)).denied, file).toBe(true);
+      expect((await edit(harness, file)).denied, file).toBe(false);
+    }
+  });
+
+  it("keeps the edited and the created files, which the check at the end of the turn reads", async () => {
+    await lookup(harness, { relativePath: "src/app" });
+    await edit(harness, "src/app/a.ts");
+    const markers = (): string[] =>
+      readdirSync(state).flatMap((dir) => readdirSync(join(state, dir)).filter((name) => name.startsWith("edited-")));
+    const before = markers();
+    expect(before).toHaveLength(1);
+
+    await contextLoss(harness, "compact");
+
+    expect(markers()).toEqual(before);
+  });
+
+  it("leaves the folders of a subagent and of another session looked up", async () => {
+    await lookup(harness, { relativePath: "src/app/a.ts" }, { agent_id: "sub" });
+    await lookup(harness, { relativePath: "src/app/a.ts" }, { session_id: "s2" });
+
+    await contextLoss(harness, "compact");
+
+    expect((await edit(harness, "src/app/a.ts", { agent_id: "sub" })).denied).toBe(false);
+    expect((await edit(harness, "src/app/a.ts", { session_id: "s2" })).denied).toBe(false);
+  });
+});
+
+it.each(["startup", "resume"])("recipe-gate — a session start by %s keeps the looked-up folders", async (source) => {
+  await lookup("claude", { relativePath: "src/app/a.ts" });
+
+  await contextLoss("claude", source);
+
+  expect((await edit("claude", "src/app/a.ts")).denied).toBe(false);
 });
 
 describe("recipe-gate — paths", () => {
