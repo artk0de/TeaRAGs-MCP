@@ -24,6 +24,21 @@ import { tuneCommand } from "./commands/tune.js";
 import { updateCommand } from "./commands/update.js";
 import { worktreeCommand } from "./commands/worktree.js";
 import { maybeCompleteProjectName } from "./completion.js";
+import { PackageJsonVersionSource } from "./update-check/version-source.js";
+
+/**
+ * This package's version, for `--version`. Left to guess, yargs reads the
+ * package.json above its own `node_modules` — in an npm install the
+ * consumer's. An unreadable version must not take every other command down, so
+ * the reason becomes the answer of `--version` instead.
+ */
+function resolveCliVersion(): string {
+  try {
+    return new PackageJsonVersionSource().getCurrent();
+  } catch (error) {
+    return `unknown (${error instanceof Error ? error.message : String(error)})`;
+  }
+}
 
 /**
  * Create a yargs CLI instance.
@@ -33,6 +48,7 @@ export function createCli(argv?: string[]): ReturnType<typeof yargs> {
   const argvSource = argv ?? hideBin(process.argv);
   return installCliFailHandler(yargs(argvSource))
     .scriptName("tea-rags")
+    .version(resolveCliVersion())
     .command(serverCommand)
     .command(callCommand)
     .command(resourceCommand)
