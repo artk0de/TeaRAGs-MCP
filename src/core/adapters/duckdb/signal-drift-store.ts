@@ -26,6 +26,11 @@
  * with no file (`rel_path = ''`) — the value `getChunkSignalsBulk` writes for
  * such a symbol, so the migration alone names nothing as moved.
  *
+ * The baseline's `page_rank` is not "the rank of the previous run" but the rank
+ * the diff measures the payload against: a move within
+ * `PAGE_RANK_RELATIVE_TOLERANCE` is neither healed nor recorded (bd
+ * tea-rags-mcp-g0qzg). The fans carry no such slack.
+ *
  * Who drives the refresh, and why `transitiveImpact` / `isHub` sit outside the
  * comparison: `src/core/domains/trajectory/codegraph/CLAUDE.md`.
  */
@@ -35,6 +40,7 @@ import type {
   CodegraphSignalDrift,
   RelPath,
   SymbolId,
+  SymbolSignalDriftTally,
 } from "../../contracts/types/codegraph.js";
 import type { DuckDbGraphSession } from "./graph-session.js";
 
@@ -148,11 +154,53 @@ const FILE_MAY_HAVE_POINTS = `(EXISTS (
        OR NOT EXISTS (SELECT 1 FROM cg_symbols s WHERE s.rel_path = cur.rel_path))`;
 
 /**
- * PageRank is a normalised DOUBLE whose realistic values sit at 1e-4..1e-1, so
- * the comparison needs an epsilon well below the smallest meaningful move and
- * well above DOUBLE round-trip noise. 1e-12 is both.
+ * How far a rank may be from the baseline, as a share of the baseline, before it
+ * counts as moved. PageRank is normalised over the whole graph, so one new edge
+ * moves every rank a little: compared exactly, 357 new edges named 78,715 points
+ * on taxdome. The rank only feeds rerank weights and percentile labels, where a
+ * 1 % error is far below the spread between symbols.
+ *
+ * What the payload can be off by, given `refreshSymbolSignalsPrev` keeps the
+ * baseline of a rank it did not record:
+ * - a point the heal wrote carries the baseline itself: at most 1 %;
+ * - a point the RUN wrote (`skipRelPaths`, or a chunk it owed) carries a fresher
+ *   rank than the kept baseline. Both that rank and the current one lie within
+ *   1 % of the same baseline, so they differ by at most 2 % of it, 2.02 % of the
+ *   payload value. Rewriting the point again does not widen that: the baseline
+ *   stays the common reference.
  */
-const PAGE_RANK_EPSILON = "1e-12";
+const PAGE_RANK_RELATIVE_TOLERANCE = 0.01;
+
+/**
+ * Absolute floor under the relative tolerance: DOUBLE noise, never a real move.
+ * It decides the case the relative rule cannot, a baseline of zero, where every
+ * rank above it is a move. Real ranks do not get near it: the smallest one is
+ * about 0.15 / N, and 1 % of that is still 1.5e-10 in a graph of ten million
+ * symbols.
+ */
+const PAGE_RANK_NOISE_FLOOR = "1e-12";
+
+/**
+ * Current symbol signals with the verdict against the baseline, one row per
+ * symbol. The diff, its tally and the baseline refresh all read THIS, because
+ * they must agree: a row the diff names and the refresh keeps is healed on every
+ * run, and a row the refresh records but the diff did not name goes stale unseen.
+ *
+ * On a row that `is_absent` from the baseline the two `_moved` columns are NULL.
+ */
+const JUDGED_SYMBOL_SIGNALS = `${CURRENT_SYMBOL_SIGNALS}, judged AS (
+    SELECT cur.*,
+           p.page_rank AS prev_page_rank,
+           p.symbol_id IS NULL AS is_absent,
+           (cur.fan_in <> p.fan_in OR cur.fan_out <> p.fan_out) AS fan_moved,
+           abs(cur.page_rank - p.page_rank)
+             > greatest(${PAGE_RANK_RELATIVE_TOLERANCE} * p.page_rank, ${PAGE_RANK_NOISE_FLOOR}) AS rank_moved
+    FROM cur
+    LEFT JOIN cg_symbol_signals_prev p ON p.rel_path = cur.rel_path AND p.symbol_id = cur.symbol_id
+  )`;
+
+/** A `judged` row whose current signals differ from the baseline by enough to heal. */
+const SYMBOL_MOVED = "(is_absent OR fan_moved OR rank_moved)";
 
 export class DuckDbSignalDriftStore implements Pick<
   CodegraphGraphAnalyticsStore,
@@ -165,7 +213,8 @@ export class DuckDbSignalDriftStore implements Pick<
    * successful heal recorded, RESTRICTED to the ones that have a Qdrant point to
    * rewrite (see `FILE_MAY_HAVE_POINTS`). A row absent from the baseline
    * counts as moved — which is what makes the first run after migration 023 heal
-   * every materialized point once, with no extraction and no embeddings.
+   * every materialized point once, with no extraction and no embeddings. Fans are
+   * compared exactly, the rank with `PAGE_RANK_RELATIVE_TOLERANCE`.
    *
    * Rows that vanished from the graph are NOT reported: their Qdrant points went
    * with the file, and `refreshSymbolSignalsPrev` replaces the baseline wholesale
@@ -173,16 +222,11 @@ export class DuckDbSignalDriftStore implements Pick<
    */
   async diffSymbolSignals(): Promise<CodegraphSignalDrift> {
     const symbols = await this.session.queryAll<{ rel_path: RelPath; symbol_id: SymbolId }>(
-      `${CURRENT_SYMBOL_SIGNALS}
-       SELECT cur.rel_path, cur.symbol_id
-       FROM cur
-       LEFT JOIN cg_symbol_signals_prev p ON p.rel_path = cur.rel_path AND p.symbol_id = cur.symbol_id
-       WHERE cur.chunk_id IS NOT NULL
-         AND (p.symbol_id IS NULL
-           OR cur.fan_in <> p.fan_in
-           OR cur.fan_out <> p.fan_out
-           OR abs(cur.page_rank - p.page_rank) > ${PAGE_RANK_EPSILON})`,
+      `${JUDGED_SYMBOL_SIGNALS}
+       SELECT rel_path, symbol_id FROM judged
+       WHERE chunk_id IS NOT NULL AND ${SYMBOL_MOVED}`,
     );
+    const symbolTally = await this.tallySymbolDrift();
     const files = await this.session.queryAll<{ rel_path: RelPath }>(
       `${CURRENT_FILE_SIGNALS}
        SELECT cur.rel_path
@@ -196,11 +240,44 @@ export class DuckDbSignalDriftStore implements Pick<
     return {
       symbols: symbols.map((r) => ({ relPath: r.rel_path, symbolId: r.symbol_id })),
       files: files.map((r) => ({ relPath: r.rel_path })),
+      ...(symbolTally ? { symbolTally } : {}),
     };
   }
 
   /**
-   * Record the current signals as the baseline for the next run. Called by the
+   * Why the materialized symbols moved, and how many rank moves the tolerance
+   * held back; undefined when there was neither. Counted here, over the diff's
+   * own verdict, because the held-back rows are not in the diff and there can be
+   * as many of them as the collection has symbols.
+   */
+  private async tallySymbolDrift(): Promise<SymbolSignalDriftTally | undefined> {
+    const [row] = await this.session.queryAll<Record<"absent" | "by_fan" | "by_rank" | "held_back", number | bigint>>(
+      `${JUDGED_SYMBOL_SIGNALS}
+       SELECT count(*) FILTER (WHERE is_absent) AS absent,
+              count(*) FILTER (WHERE fan_moved) AS by_fan,
+              count(*) FILTER (WHERE rank_moved AND NOT fan_moved) AS by_rank,
+              count(*) FILTER (WHERE NOT fan_moved AND NOT rank_moved
+                AND abs(page_rank - prev_page_rank) > ${PAGE_RANK_NOISE_FLOOR}) AS held_back
+       FROM judged
+       WHERE chunk_id IS NOT NULL`,
+    );
+    const tally: SymbolSignalDriftTally = {
+      absentFromBaseline: Number(row?.absent ?? 0),
+      movedByFan: Number(row?.by_fan ?? 0),
+      movedByRankOnly: Number(row?.by_rank ?? 0),
+      rankHeldBack: Number(row?.held_back ?? 0),
+    };
+    return Object.values(tally).some((count) => count > 0) ? tally : undefined;
+  }
+
+  /**
+   * Record the baseline for the next run: the current signals of every row that
+   * moved, and for a row that did not its PREVIOUS `page_rank`. Such a rank was
+   * not written to the payload, so adopting it would let any number of moves
+   * below the tolerance add up unseen; kept, they are all measured from the same
+   * value until the sum exceeds it.
+   *
+   * Called by the
    * coordinator AFTER a successful heal, never by the finalizer: refreshing it
    * before the payload is rewritten would erase the diff a failed heal has to
    * retry, and the drift would then be invisible until the file changed again.
@@ -223,12 +300,21 @@ export class DuckDbSignalDriftStore implements Pick<
     // the file (bd tea-rags-mcp-dvzdm — 1.78M stored rows for 107k live on
     // taxdome). `recreateEmptyTable` carries the reason and the DDL it keeps.
     return this.session.transaction(async () => {
+      // The new rows are computed FROM the old ones, so they are set aside before
+      // the table they are read from is dropped.
+      await this.session.exec(
+        `CREATE OR REPLACE TEMP TABLE cg_symbol_signals_next AS
+         ${JUDGED_SYMBOL_SIGNALS}
+         SELECT rel_path, symbol_id, fan_in, fan_out,
+                CASE WHEN ${SYMBOL_MOVED} THEN page_rank ELSE prev_page_rank END AS page_rank
+         FROM judged`,
+      );
       await this.session.recreateEmptyTable("cg_symbol_signals_prev");
       await this.session.run(
-        `${CURRENT_SYMBOL_SIGNALS}
-         INSERT INTO cg_symbol_signals_prev (rel_path, symbol_id, fan_in, fan_out, page_rank)
-         SELECT rel_path, symbol_id, fan_in, fan_out, page_rank FROM cur`,
+        `INSERT INTO cg_symbol_signals_prev (rel_path, symbol_id, fan_in, fan_out, page_rank)
+         SELECT rel_path, symbol_id, fan_in, fan_out, page_rank FROM cg_symbol_signals_next`,
       );
+      await this.session.exec("DROP TABLE cg_symbol_signals_next");
       await this.session.recreateEmptyTable("cg_file_signals_prev");
       await this.session.run(
         `${CURRENT_FILE_SIGNALS}

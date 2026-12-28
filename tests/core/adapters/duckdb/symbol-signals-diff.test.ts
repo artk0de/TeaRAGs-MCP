@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DuckDbGraphClient } from "../../../../src/core/adapters/duckdb/client.js";
+import { computeAndPersistCyclesAndSignals } from "../../../../src/core/adapters/duckdb/daemon/graph-analysis.js";
 import { DATABASE_MIGRATIONS } from "../../../../src/core/domains/maintenance/migration/database/migrations/index.js";
 import { runMigrations } from "../../../../src/core/domains/maintenance/migration/database/runner.js";
 
@@ -235,5 +236,138 @@ describe("DuckDbGraphClient symbol/file signal drift diff", () => {
 
     await db.refreshSymbolSignalsPrev();
     expect(await db.diffSymbolSignals()).toEqual({ symbols: [], files: [] });
+  });
+
+  // bd tea-rags-mcp-g0qzg — PageRank is normalised over the whole graph, so any
+  // edge moves every rank a little. A rank counts as moved only once it is more
+  // than 1 % away from the value the payload carries.
+  describe("pageRank tolerance", () => {
+    const movedSymbols = async (): Promise<string[]> =>
+      (await db.diffSymbolSignals()).symbols.map((s) => s.symbolId).sort();
+
+    const baselineRank = async (symbolId: string): Promise<number> => {
+      const rows = await db.queryAll<{ page_rank: number }>(
+        "SELECT page_rank FROM cg_symbol_signals_prev WHERE symbol_id = ?",
+        [symbolId],
+      );
+      return Number(rows[0]?.page_rank);
+    };
+
+    /** Rank one declaration of `<symbol>.ts` and nothing else. */
+    const rank = async (symbolId: string, value: number): Promise<void> =>
+      db.replacePageRanks(new Map([[`${symbolId.toLowerCase()}.ts|${symbolId}`, value]]));
+
+    it("names only the two ends of a new edge although every rank shifted", async () => {
+      const callers = 120;
+      await seedSymbol("hub.ts", "Hub");
+      for (let i = 0; i < callers; i++) {
+        await seedSymbol(`s${i}.ts`, `S${i}`);
+        await addMethodEdge(`S${i}`, `s${i}.ts`, "Hub", "hub.ts");
+      }
+      await computeAndPersistCyclesAndSignals(db);
+      await db.refreshSymbolSignalsPrev();
+      expect(await movedSymbols()).toEqual([]);
+
+      await addMethodEdge("S0", "s0.ts", "S1", "s1.ts");
+      await computeAndPersistCyclesAndSignals(db);
+
+      // The premise: the normalisation moved every single rank.
+      const shifted = await db.queryAll<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM cg_symbols_metrics m
+           JOIN cg_symbol_signals_prev p ON p.rel_path = m.rel_path AND p.symbol_id = m.symbol_id
+          WHERE abs(m.page_rank - p.page_rank) > 1e-12`,
+      );
+      expect(Number(shifted[0]?.n)).toBe(callers + 1);
+
+      expect(await movedSymbols()).toEqual(["S0", "S1"]);
+    });
+
+    it("accumulates moves below the tolerance and reports them once they add up to more than 1 %", async () => {
+      await seedSymbol("a.ts", "A");
+      await rank("A", 0.1);
+      await db.refreshSymbolSignalsPrev();
+
+      await rank("A", 0.1006);
+      expect(await movedSymbols()).toEqual([]);
+      await db.refreshSymbolSignalsPrev();
+      // The payload still says 0.1, and so must the baseline.
+      expect(await baselineRank("A")).toBe(0.1);
+
+      await rank("A", 0.1012);
+      expect(await movedSymbols()).toEqual(["A"]);
+      await db.refreshSymbolSignalsPrev();
+      expect(await baselineRank("A")).toBe(0.1012);
+      expect(await movedSymbols()).toEqual([]);
+    });
+
+    it("records the current rank of a row that moved by fan alone, because the heal wrote it", async () => {
+      await seedSymbol("a.ts", "A");
+      await seedSymbol("b.ts", "B");
+      await rank("A", 0.1);
+      await db.refreshSymbolSignalsPrev();
+
+      await addMethodEdge("A", "a.ts", "B", "b.ts");
+      await rank("A", 0.1006);
+      expect(await movedSymbols()).toEqual(["A", "B"]);
+      await db.refreshSymbolSignalsPrev();
+      expect(await baselineRank("A")).toBe(0.1006);
+    });
+
+    it("judges tiny ranks relatively, and any rank that leaves or reaches zero as moved", async () => {
+      await seedSymbol("a.ts", "A");
+      await db.refreshSymbolSignalsPrev();
+      expect(await movedSymbols()).toEqual([]);
+
+      await rank("A", 1e-7);
+      expect(await movedSymbols()).toEqual(["A"]);
+      await db.refreshSymbolSignalsPrev();
+
+      await rank("A", 1.005e-7);
+      expect(await movedSymbols()).toEqual([]);
+      await rank("A", 0.98e-7);
+      expect(await movedSymbols()).toEqual(["A"]);
+      await db.replacePageRanks(new Map());
+      expect(await movedSymbols()).toEqual(["A"]);
+    });
+
+    it("counts why symbols moved and how many rank moves the tolerance held back", async () => {
+      for (const id of ["A", "B", "C", "D"]) await seedSymbol(`${id.toLowerCase()}.ts`, id);
+      await seedSymbol("dark.ts", "Dark", null);
+      const ranks = (entries: Record<string, number>): Map<string, number> =>
+        new Map(Object.entries(entries).map(([id, value]) => [`${id.toLowerCase()}.ts|${id}`, value]));
+      await db.replacePageRanks(ranks({ A: 0.1, B: 0.1, C: 0.1, D: 0.1, Dark: 0.1 }));
+      await db.refreshSymbolSignalsPrev();
+
+      // A and B by fan (B's rank moves too), C by rank only, D held back, E new;
+      // Dark has no point, so it is in no count.
+      await addMethodEdge("A", "a.ts", "B", "b.ts");
+      await seedSymbol("e.ts", "E");
+      await db.replacePageRanks(ranks({ A: 0.1, B: 0.2, C: 0.12, D: 0.1005, E: 0.1, Dark: 0.1005 }));
+
+      const drift = await db.diffSymbolSignals();
+      expect(drift.symbolTally).toEqual({
+        absentFromBaseline: 1,
+        movedByFan: 2,
+        movedByRankOnly: 1,
+        rankHeldBack: 1,
+      });
+      expect(drift.symbols).toHaveLength(4);
+    });
+
+    it("keeps the previous baseline, and so the diff, when the refresh fails halfway", async () => {
+      await seedSymbol("a.ts", "A");
+      await rank("A", 0.1);
+      await db.refreshSymbolSignalsPrev();
+      await rank("A", 0.2);
+
+      await db.run("ALTER TABLE cg_file_signals_prev RENAME TO cg_file_signals_away");
+      await expect(db.refreshSymbolSignalsPrev()).rejects.toThrow(/cg_file_signals_prev/);
+      await db.run("ALTER TABLE cg_file_signals_away RENAME TO cg_file_signals_prev");
+
+      expect(await baselineRank("A")).toBe(0.1);
+      expect(await movedSymbols()).toEqual(["A"]);
+      await db.refreshSymbolSignalsPrev();
+      expect(await movedSymbols()).toEqual([]);
+    });
   });
 });

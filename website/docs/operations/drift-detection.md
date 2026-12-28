@@ -291,6 +291,12 @@ Two things to expect after upgrading:
   actually changed, which on a normal incremental is a handful of files — and a
   small diff skips the pass altogether, reading just those files with one exact
   scroll each (a couple of milliseconds apiece).
+- **`pageRank` moves only past 1 %.** PageRank is normalised over the whole
+  graph, so one new edge shifts every rank a little. The heal rewrites a point
+  for its rank only when the rank is more than 1 % away from the recorded one.
+  Smaller shifts are not recorded either, so they add up and trigger the rewrite
+  once their sum passes 1 %. A stored `pageRank` is therefore at most about 2 %
+  off the graph. `fanIn` and `fanOut` are compared exactly.
 - **`isHub` and `transitiveImpact` are not themselves triggers.** Both are
   whole-collection quantities — `isHub` compares against a p95 that moves for
   every file at once, `transitiveImpact` is a depth-capped reverse BFS — so they
@@ -300,14 +306,16 @@ Two things to expect after upgrading:
 The heal runs in the completion tail and reports itself in the debug log:
 
 ```text
+[+ 141.902s] [GitEnrich] PHASE: CODEGRAPH_PAYLOAD_HEAL_DIFF | {"collection":"…","filesMoved":9,"absentFromBaseline":4,"movedByFan":61,"movedByRankOnly":38,"rankHeldBack":15208}
 [+ 142.317s] [GitEnrich] PHASE: CODEGRAPH_PAYLOAD_HEAL | {"collection":"…","pointsRewritten":412,"filesTouched":57}
 ```
 
-In the steady state that line stays, with zeros: a run whose graph diff is empty
-logs `pointsRewritten: 0, filesTouched: 0` and costs 98 ms on the self-index. An
-incremental that found nothing to index at all is the one case with no line to
-look for — it runs no enrichment, so there is no graph to diff and nothing to
-heal. Absent line and zero line mean the same thing here.
+The first line says why symbols moved: absent from the baseline, by fan, or by
+rank alone. `rankHeldBack` counts the ranks that shifted by less than 1 % and were
+left alone. It is missing when no symbol moved and none was held back. The second
+line is missing when the heal had no file to rewrite, and both are missing for an
+incremental that found nothing to index: it runs no enrichment, so there is no
+graph to diff.
 
 A heal that fails is logged as `CODEGRAPH_PAYLOAD_HEAL_FAILED` and does not fail
 the run — the baseline is only advanced once the rewrite lands, so the next run

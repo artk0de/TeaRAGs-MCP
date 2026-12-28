@@ -17,9 +17,14 @@
  *    which names every file there is.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fixturePhysicalCollectionName } from "../../../__helpers__/collection-identity.js";
+import { DuckDbGraphClient } from "../../../../../src/core/adapters/duckdb/client.js";
 import {
   createCodegraphPayloadHealRunner,
   type CodegraphPayloadHealRunnerDeps,
@@ -27,6 +32,9 @@ import {
 import type { CodegraphSignalDrift } from "../../../../../src/core/contracts/types/codegraph-storage.js";
 import type { GraphDbClient } from "../../../../../src/core/contracts/types/codegraph.js";
 import type { BatchPayloadOp } from "../../../../../src/core/domains/ingest/pipeline/enrichment/batch-write.js";
+import { pipelineLog } from "../../../../../src/core/domains/ingest/pipeline/infra/debug-log/index.js";
+import { DATABASE_MIGRATIONS } from "../../../../../src/core/domains/maintenance/migration/database/migrations/index.js";
+import { runMigrations } from "../../../../../src/core/domains/maintenance/migration/database/runner.js";
 
 const PROVIDER_KEY = "codegraph.symbols";
 const COLLECTION = fixturePhysicalCollectionName("code_test");
@@ -206,5 +214,75 @@ describe("createCodegraphPayloadHealRunner (bd tea-rags-mcp-wd6kv)", () => {
     // The p95 is read over the FULL file universe, but the metrics read is
     // scoped to the diff's own paths.
     expect(graphDb.getFileMetricsBulk).toHaveBeenCalledWith(["a.ts", "b.ts", "c.ts"]);
+  });
+});
+
+// bd tea-rags-mcp-g0qzg
+describe("createCodegraphPayloadHealRunner — what the diff says about pageRank", () => {
+  const TALLY = { absentFromBaseline: 0, movedByFan: 0, movedByRankOnly: 0, rankHeldBack: 78_000 };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("logs the counts even when the tolerance held every move back", async () => {
+    const phase = vi.spyOn(pipelineLog, "enrichmentPhase").mockImplementation(() => undefined);
+    const qdrant = new PagedQdrantStub(POINTS);
+    const graphDb = graphDbStub({ ...EMPTY_DRIFT, symbolTally: TALLY }, qdrant.timeline);
+
+    await makeRunner(qdrant, graphDb).run(COLLECTION, new Set());
+
+    expect(phase).toHaveBeenCalledWith("CODEGRAPH_PAYLOAD_HEAL_DIFF", {
+      collection: COLLECTION,
+      filesMoved: 0,
+      ...TALLY,
+    });
+    expect(graphDb.refreshSymbolSignalsPrev).not.toHaveBeenCalled();
+  });
+
+  it("logs no diff line for a daemon that sends no counts", async () => {
+    const phase = vi.spyOn(pipelineLog, "enrichmentPhase").mockImplementation(() => undefined);
+    const qdrant = new PagedQdrantStub(POINTS);
+
+    await makeRunner(qdrant, graphDbStub(DRIFT, qdrant.timeline)).run(COLLECTION, new Set());
+
+    expect(phase.mock.calls.map(([name]) => name)).not.toContain("CODEGRAPH_PAYLOAD_HEAL_DIFF");
+  });
+
+  it("a heal whose write failed leaves the same diff in the graph database", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cg-heal-runner-"));
+    const db = new DuckDbGraphClient({ path: join(dir, "g.duckdb") });
+    try {
+      await db.init();
+      await runMigrations(db, DATABASE_MIGRATIONS);
+      await db.run("INSERT INTO cg_symbols_files (rel_path, language) VALUES ('a.ts', 'typescript')");
+      await db.run(
+        `INSERT INTO cg_symbols (rel_path, symbol_id, fq_name, short_name, scope_json, chunk_id)
+         VALUES ('a.ts', 'alpha', 'alpha', 'alpha', '{}', 'chunk-1')`,
+      );
+      await db.replacePageRanks(new Map([["a.ts|alpha", 0.1]]));
+      await db.refreshSymbolSignalsPrev();
+      await db.replacePageRanks(new Map([["a.ts|alpha", 0.2]]));
+      await db.run(
+        "INSERT INTO cg_symbols_edges_file (source_rel_path, target_rel_path, import_text) VALUES ('b.ts', 'a.ts', './a')",
+      );
+      const before = await db.diffSymbolSignals();
+      expect(before.symbols).toHaveLength(1);
+      expect(before.files).toHaveLength(1);
+
+      const qdrant = new PagedQdrantStub([{ id: "1", relativePath: "a.ts", symbolId: "alpha" }]);
+      qdrant.writeAlwaysFails = true;
+      const runner = createCodegraphPayloadHealRunner({
+        qdrant,
+        acquireGraphDb: async () => Promise.resolve(db as unknown as GraphDbClient),
+        providerKey: PROVIDER_KEY,
+      });
+      await expect(runner.run(COLLECTION, new Set())).rejects.toThrow(/heal/);
+
+      expect(await db.diffSymbolSignals()).toEqual(before);
+    } finally {
+      await db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

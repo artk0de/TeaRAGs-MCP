@@ -950,6 +950,20 @@ export interface ChangedFileSignal {
 }
 
 /**
+ * Why the symbols of one {@link CodegraphSignalDrift} moved (bd
+ * tea-rags-mcp-g0qzg). The first three add up to `symbols.length`; the last
+ * counts symbols that are NOT in the diff, whose rank moved but stayed within
+ * the relative tolerance.
+ */
+export interface SymbolSignalDriftTally {
+  absentFromBaseline: number;
+  /** Fan moved, whatever the rank did. */
+  movedByFan: number;
+  movedByRankOnly: number;
+  rankHeldBack: number;
+}
+
+/**
  * What {@link GraphDbClient.diffSymbolSignals} found: the symbols and the files
  * whose derived signals differ from the baseline the last successful payload
  * heal recorded. Both halves are plain arrays rather than Maps or Sets so the
@@ -958,6 +972,8 @@ export interface ChangedFileSignal {
 export interface CodegraphSignalDrift {
   symbols: ChangedSymbolSignal[];
   files: ChangedFileSignal[];
+  /** For the log only. Absent when every count is zero, and from an older daemon. */
+  symbolTally?: SymbolSignalDriftTally;
 }
 
 /**
@@ -1630,6 +1646,10 @@ export interface CodegraphGraphAnalyticsStore {
    * baseline counts as moved, so the first run after migration 023 names every
    * symbol and every file exactly once.
    *
+   * The fans are compared exactly. `pageRank` counts as moved only beyond a
+   * relative tolerance of 1 %: it is normalised over the whole graph, so any new
+   * edge moves every rank a little (bd tea-rags-mcp-g0qzg).
+   *
    * The signals it compares are the ones the payload is actually built from —
    * the confidence-weighted symbol fan of {@link getChunkSignalsBulk} and the
    * per-path edge counts of {@link getFileMetricsBulk} — NOT raw edge counts.
@@ -1640,8 +1660,10 @@ export interface CodegraphGraphAnalyticsStore {
   diffSymbolSignals: () => Promise<CodegraphSignalDrift>;
 
   /**
-   * Replace the previous-run signal baseline with the current graph, both
-   * tables in one transaction.
+   * Replace the signal baseline, both tables in one transaction: with the
+   * current graph, except that a symbol {@link diffSymbolSignals} does not count
+   * as moved keeps its previous `pageRank`, the one its payload is measured
+   * against.
    *
    * Called by the coordinator AFTER the heal succeeded, never by the finalizer.
    * Refreshing it before the payload is rewritten would erase the very diff a

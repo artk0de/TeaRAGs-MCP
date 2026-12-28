@@ -32,6 +32,7 @@ import {
   type CodegraphPayloadHealOutcome,
   type CodegraphPayloadHealRunner,
 } from "../../../domains/ingest/pipeline/enrichment/codegraph-payload-heal.js";
+import { pipelineLog } from "../../../domains/ingest/pipeline/infra/debug-log/index.js";
 import { buildCodegraphFileSignals } from "../../../domains/trajectory/codegraph/index.js";
 import {
   CodegraphChunkSettlementTally,
@@ -95,9 +96,19 @@ export function createCodegraphPayloadHealRunner(deps: CodegraphPayloadHealRunne
     ): Promise<CodegraphPayloadHealOutcome> => {
       const graphDb = await deps.acquireGraphDb(physicalCollectionName);
       const changed = await graphDb.diffSymbolSignals();
+      if (changed.symbolTally) {
+        // Before the early return: "all of it was held back" is the answer a
+        // reader of a zero-point heal is looking for.
+        pipelineLog.enrichmentPhase("CODEGRAPH_PAYLOAD_HEAL_DIFF", {
+          collection: physicalCollectionName,
+          filesMoved: changed.files.length,
+          ...changed.symbolTally,
+        });
+      }
       if (changed.symbols.length === 0 && changed.files.length === 0) {
-        // Nothing moved. The baseline already equals the current graph, so
-        // refreshing it would be a no-op write on the shared daemon.
+        // Nothing moved beyond the rank tolerance. A refresh would keep the
+        // baseline rank of every such symbol, so it would write back what is
+        // already there, on the shared daemon.
         return { pointsRewritten: 0, filesTouched: 0 };
       }
 
