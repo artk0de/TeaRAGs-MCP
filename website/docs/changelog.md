@@ -3,74 +3,153 @@ title: Changelog
 sidebar_position: 99
 ---
 
+## [1.54.1](https://github.com/artk0de/TeaRAGs-MCP/compare/v1.54.0...v1.54.1) (2026-12-22)
+
+### Documentation
+
+* **website:** quote angle-bracket placeholders the MDX build read as JSX ([91b7c35](https://github.com/artk0de/TeaRAGs-MCP/commit/91b7c35b28c10b027260d6e52916cff49c94d29f))
+
 ## [1.54.0](https://github.com/artk0de/TeaRAGs-MCP/compare/v1.53.0...v1.54.0) (2026-12-22)
 
 ### 🔎 Search & ranking
 
-* Federated search: `semantic_search`, `hybrid_search` and `find_symbol` search several sub-collections, every collection (`collection: "*"`), a project group, or ad-hoc lists of projects and paths in one call, with merged and de-duplicated results
-* `find_symbol` reads a file or doc from whichever sub-collection holds it, instead of answering that the path is unknown
-* `get_index_metrics` reports the stats of a single sub-collection, and the agent digest warns that a search without `collection` reads only `main`
+- Federated search: `semantic_search`, `hybrid_search` and `find_symbol` search
+  several sub-collections, every collection (`collection: "*"`), a project
+  group, or ad-hoc lists of projects and paths in one call, with merged and
+  de-duplicated results
+- `find_symbol` reads a file or doc from whichever sub-collection holds it,
+  instead of answering that the path is unknown
+- `get_index_metrics` reports the stats of a single sub-collection, and the
+  agent digest warns that a search without `collection` reads only `main`
 
 ### 🧠 Code intelligence
 
-* Docs that cite your code are now tracked: `get_callers` lists the docs mentioning a symbol or file, `review_changes` reports the doc mentions a diff breaks, and `prime` / `get_index_status` summarise how many docs still point at missing code — including docs held in a separate docs sub-collection
-* **Breaking:** `get_callers` no longer returns doc references by default; pass `includeDocReferences: true` to get them
-* Doc drift audit: `review_docs` lists the doc sections whose cited code changed since they were last checked, with paged results and working-tree awareness, and `acknowledge_doc_sections` marks a section as reviewed; sections never checked before are judged against git history, so old drift shows up on the first run
-* Doc drift follows more than symbols: a doc citing a directory drifts when files are added to or removed from it, a doc citing line ranges drifts when those lines change, and a doc citing a type drifts when any of its members change (***Go*** receiver methods included); `review_docs` shows what changed in each target
-* **Breaking:** `acknowledge_doc_sections` refuses a heading shared by several sections unless you pass `ordinal`, and lists the candidate ordinals instead of acknowledging all of them; take `ordinal` from the `review_docs` row
-* Projects can exclude docs from drift checks with `docDrift.ignore` globs in `.tea-rags/config.yml`, or a whole sub-collection via `tea-rags collections add|update --doc-drift-ignore`
+- Docs that cite your code are now tracked: `get_callers` lists the docs
+  mentioning a symbol or file, `review_changes` reports the doc mentions a diff
+  breaks, and `prime` / `get_index_status` summarise how many docs still point
+  at missing code — including docs held in a separate docs sub-collection
+- **Breaking:** `get_callers` no longer returns doc references by default; pass
+  `includeDocReferences: true` to get them
+- Doc drift audit: `review_docs` lists the doc sections whose cited code changed
+  since they were last checked, with paged results and working-tree awareness,
+  and `acknowledge_doc_sections` marks a section as reviewed; sections never
+  checked before are judged against git history, so old drift shows up on the
+  first run
+- Doc drift follows more than symbols: a doc citing a directory drifts when
+  files are added to or removed from it, a doc citing line ranges drifts when
+  those lines change, and a doc citing a type drifts when any of its members
+  change (**_Go_** receiver methods included); `review_docs` shows what changed
+  in each target
+- **Breaking:** `acknowledge_doc_sections` refuses a heading shared by several
+  sections unless you pass `ordinal`, and lists the candidate ordinals instead
+  of acknowledging all of them; take `ordinal` from the `review_docs` row
+- Projects can exclude docs from drift checks with `docDrift.ignore` globs in
+  `.tea-rags/config.yml`, or a whole sub-collection via
+  `tea-rags collections add|update --doc-drift-ignore`
 
 ### ⚡ Indexing & performance
 
-* Managed llama-server embeddings: **TeaRAGs** installs the pinned llama-server build, downloads the model, sizes and starts a pool of instances that sleep when idle, and heals dead instances; with no embedding setup at all it picks llama-server, **Ollama** or a managed pool automatically
-* **Breaking:** `EMBEDDING_PROVIDER=llama-server` without `EMBEDDING_BASE_URL` uses `http://localhost:8080` only when it serves `EMBEDDING_MODEL`; otherwise **TeaRAGs** starts a managed pool. Set `EMBEDDING_BASE_URL` to keep a server running another model
-* **Breaking:** the **MCP** server warms only the managed pools that registered projects use; a zero-config server no longer downloads and starts a pool at startup, it provisions on the first embed (or run `tea-rags llama-server ensure`)
-* Docs sub-collections embed with granite-embedding-311m-multilingual-r2 by default, a model suited to prose rather than code
-* **Breaking:** git-ignored files are never indexed, nested `.gitignore` files are honoured, and a `!` rule in `.contextignore` can no longer re-include a file git ignores
+- Managed llama-server embeddings: **TeaRAGs** installs the pinned llama-server
+  build, downloads the model, sizes and starts a pool of instances that sleep
+  when idle, and heals dead instances; with no embedding setup at all it picks
+  llama-server, **Ollama** or a managed pool automatically
+- **Breaking:** `EMBEDDING_PROVIDER=llama-server` without `EMBEDDING_BASE_URL`
+  uses `http://localhost:8080` only when it serves `EMBEDDING_MODEL`; otherwise
+  **TeaRAGs** starts a managed pool. Set `EMBEDDING_BASE_URL` to keep a server
+  running another model
+- **Breaking:** the **MCP** server warms only the managed pools that registered
+  projects use; a zero-config server no longer downloads and starts a pool at
+  startup, it provisions on the first embed (or run
+  `tea-rags llama-server ensure`)
+- Docs sub-collections embed with granite-embedding-311m-multilingual-r2 by
+  default, a model suited to prose rather than code
+- **Breaking:** git-ignored files are never indexed, nested `.gitignore` files
+  are honoured, and a `!` rule in `.contextignore` can no longer re-include a
+  file git ignores
 
 ### 🛠 CLI & workflow
 
-* Sub-collections: carve a project into separately indexed collections in `.tea-rags/collections.yml` (docs, agent files, plans), each with its own globs, type and embedding model; one `index-codebase` run indexes main and every sub-collection, and `get_index_status`, `list_projects`, `prime`, `clear_index`, unregister, purge and **worktree** commands all cover them
-* `tea-rags collections suggest|add|update|remove|list` proposes and edits sub-collection declarations from the CLI, keeping comments in `collections.yml` intact
-* `tea-rags projects groups` lists project groups (`--json` for scripts)
-* Per-project config lives in `&lt;project&gt;/.tea-rags/config.yml` with a `.local` overlay and its own `.tea-rags/.contextignore`; `tea-rags init` writes it from the settings the project was indexed with
-* **Breaking:** a shell or **MCP**-server env value no longer overrides a project's indexed settings unless the run rebuilds the index (`--force` / `forceReindex`, or the first index); put per-project settings in `.tea-rags/config.yml`
-* `tea-rags llama-server ensure`, `models list|pull|add|rm|usage` and `autostart enable|disable|status` manage embedding pools: warm them for one or all projects, see which model each project uses, import a local GGUF, and start pools at login
+- Sub-collections: carve a project into separately indexed collections in
+  `.tea-rags/collections.yml` (docs, agent files, plans), each with its own
+  globs, type and embedding model; one `index-codebase` run indexes main and
+  every sub-collection, and `get_index_status`, `list_projects`, `prime`,
+  `clear_index`, unregister, purge and **worktree** commands all cover them
+- `tea-rags collections suggest|add|update|remove|list` proposes and edits
+  sub-collection declarations from the CLI, keeping comments in
+  `collections.yml` intact
+- `tea-rags projects groups` lists project groups (`--json` for scripts)
+- Per-project config lives in `&lt;project&gt;/.tea-rags/config.yml` with a `.local`
+  overlay and its own `.tea-rags/.contextignore`; `tea-rags init` writes it from
+  the settings the project was indexed with
+- **Breaking:** a shell or **MCP**-server env value no longer overrides a
+  project's indexed settings unless the run rebuilds the index (`--force` /
+  `forceReindex`, or the first index); put per-project settings in
+  `.tea-rags/config.yml`
+- `tea-rags llama-server ensure`, `models list|pull|add|rm|usage` and
+  `autostart enable|disable|status` manage embedding pools: warm them for one or
+  all projects, see which model each project uses, import a local GGUF, and
+  start pools at login
 
 ### 🧩 Agent plugin
 
-* Agents route doc-drift questions to `review_docs`, and the new `doc-audit` skill walks a doc audit end to end with paging and acknowledgement guidance
-* New `collections` skill and a Collections step in the setup wizard carve a project into sub-collections; agents route searches to the right collection and use `project[]` / `path[]` lists for multi-project search
-* The **TeaRAGs** and `dinopowers` plugins ship as Qwen Code extensions
-* The `executing-plans` guard and `data-driven-generation` no longer treat your own single-author code as a risk that needs someone else's review
+- Agents route doc-drift questions to `review_docs`, and the new `doc-audit`
+  skill walks a doc audit end to end with paging and acknowledgement guidance
+- New `collections` skill and a Collections step in the setup wizard carve a
+  project into sub-collections; agents route searches to the right collection
+  and use `project[]` / `path[]` lists for multi-project search
+- The **TeaRAGs** and `dinopowers` plugins ship as Qwen Code extensions
+- The `executing-plans` guard and `data-driven-generation` no longer treat your
+  own single-author code as a risk that needs someone else's review
 
 ### 📚 Documentation
 
-* **README:** doc drift, sub-collections, managed llama-server pools, the new CLI commands, and the plugin's 12 user-invocable workflows
-* **Docusaurus:** new doc drift page covering doc references, `review_docs`, `acknowledge_doc_sections` and the Qwen Code extensions
-* **Docusaurus:** sub-collections, the `collections` CLI, federated search and project groups
-* **Docusaurus:** managed llama-server pools, provider auto-detect, the model manager, and a guide to build an embedding GGUF and import it
-* **Docusaurus:** operations, usage, architecture and extending pages and the error-code reference refreshed against current behaviour; Kev residual resolution marked experimental
+- **README:** doc drift, sub-collections, managed llama-server pools, the new
+  CLI commands, and the plugin's 12 user-invocable workflows
+- **Docusaurus:** new doc drift page covering doc references, `review_docs`,
+  `acknowledge_doc_sections` and the Qwen Code extensions
+- **Docusaurus:** sub-collections, the `collections` CLI, federated search and
+  project groups
+- **Docusaurus:** managed llama-server pools, provider auto-detect, the model
+  manager, and a guide to build an embedding GGUF and import it
+- **Docusaurus:** operations, usage, architecture and extending pages and the
+  error-code reference refreshed against current behaviour; Kev residual
+  resolution marked experimental
 
 ### 🩹 Fixes
 
-* `worktree list` and `worktree remove` now see every **worktree** index, seeded or not, and a fresh **worktree** clone no longer reports that its routing changed
-* `doctor --footprints --fix` no longer marks the migration-scope collections of registered projects for deletion
-* `review_changes` judges architecture changes against the merge-base and the post-diff dependency graph, ending false introduced and resolved findings
-* ***Markdown*** headings containing inline code keep that text, so sibling headings no longer collide in search results
-* Oversized test setup chunks that get split report correct line ranges
-* A project's ignore file can re-include paths excluded by the default ignore patterns
-* The CLI prints errors as a message and hint instead of a usage block and stack trace, and a broken project setting no longer stops `call` from running
-* Codegraph phase timings reach the pipeline log under `DEBUG=1`
-* A completed first index no longer leaves an empty resume directory behind
+- `worktree list` and `worktree remove` now see every **worktree** index, seeded
+  or not, and a fresh **worktree** clone no longer reports that its routing
+  changed
+- `doctor --footprints --fix` no longer marks the migration-scope collections of
+  registered projects for deletion
+- `review_changes` judges architecture changes against the merge-base and the
+  post-diff dependency graph, ending false introduced and resolved findings
+- **_Markdown_** headings containing inline code keep that text, so sibling
+  headings no longer collide in search results
+- Oversized test setup chunks that get split report correct line ranges
+- A project's ignore file can re-include paths excluded by the default ignore
+  patterns
+- The CLI prints errors as a message and hint instead of a usage block and stack
+  trace, and a broken project setting no longer stops `call` from running
+- Codegraph phase timings reach the pipeline log under `DEBUG=1`
+- A completed first index no longer leaves an empty resume directory behind
 
 ### 🔧 Environment Variables
 
-* `EMBEDDING_PROVIDER` · Left unset, **TeaRAGs** now auto-detects the provider: llama-server on the default URL if it serves the model, then **Ollama**, else a managed llama-server pool · default: `unset (auto-detect)` (changed)
-* `EMBEDDING_BASE_URL` · With llama-server and no base URL, **TeaRAGs** uses http://localhost:8080 only when it serves EMBEDDING_MODEL, otherwise it starts a managed pool; set it to keep a server running another model · default: `unset` (changed)
-* `LLAMA_SERVER_MANAGED` · Pin a project to a managed llama-server pool so an ambient embedding endpoint never takes over its queries · default: `unset (false)` (new)
-* `LLAMA_SERVER_INSTANCES` · Managed llama-server pool size: auto or an integer of at least 2 · default: `auto` (new)
-* `LLAMA_SERVER_IDLE_SECONDS` · Idle seconds before a managed llama-server instance sleeps; -1 disables sleeping · default: `300` (new)
+- `EMBEDDING_PROVIDER` · Left unset, **TeaRAGs** now auto-detects the provider:
+  llama-server on the default URL if it serves the model, then **Ollama**, else
+  a managed llama-server pool · default: `unset (auto-detect)` (changed)
+- `EMBEDDING_BASE_URL` · With llama-server and no base URL, **TeaRAGs** uses
+  http://localhost:8080 only when it serves EMBEDDING_MODEL, otherwise it starts
+  a managed pool; set it to keep a server running another model · default:
+  `unset` (changed)
+- `LLAMA_SERVER_MANAGED` · Pin a project to a managed llama-server pool so an
+  ambient embedding endpoint never takes over its queries · default:
+  `unset (false)` (new)
+- `LLAMA_SERVER_INSTANCES` · Managed llama-server pool size: auto or an integer
+  of at least 2 · default: `auto` (new)
+- `LLAMA_SERVER_IDLE_SECONDS` · Idle seconds before a managed llama-server
+  instance sleeps; -1 disables sleeping · default: `300` (new)
 
 ## [1.53.0](https://github.com/artk0de/TeaRAGs-MCP/compare/v1.52.1...v1.53.0) (2026-12-11)
 
