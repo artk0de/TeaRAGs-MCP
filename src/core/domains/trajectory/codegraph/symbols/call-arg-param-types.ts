@@ -27,7 +27,11 @@
  * completed into `classFieldTypes`, under everything the walker typed itself.
  */
 
-import { createIdentifierRecord, identifierEntry } from "../../../../contracts/identifier-record.js";
+import {
+  createIdentifierRecord,
+  identifierEntry,
+  overlayIdentifierRecord,
+} from "../../../../contracts/identifier-record.js";
 import { typeRefEquals } from "../../../../contracts/type-ref-equals.js";
 import type {
   ChunkExtraction,
@@ -344,4 +348,33 @@ export function mergeDerivedClassFieldTypes<T>(
     merged[fqClass] = { ...derived[fqClass], ...own?.[fqClass] };
   }
   return merged;
+}
+
+/** Derived maps already seen to hold a class. Only that answer is kept: a map never loses its classes. */
+const populatedDerivedMaps = new WeakSet<object>();
+
+function derivesAnyClass(derived: object): boolean {
+  if (populatedDerivedMaps.has(derived)) return true;
+  if (Object.keys(derived).length === 0) return false;
+  populatedDerivedMaps.add(derived);
+  return true;
+}
+
+/**
+ * {@link mergeDerivedClassFieldTypes} for a reader that asks once per FILE: the
+ * same answer as a view over `derived`, which holds the classes of the whole
+ * project. Only the classes the file itself types are merged (bd
+ * tea-rags-mcp-pb435).
+ */
+export function overlayDerivedClassFieldTypes<T>(
+  own: Readonly<Record<string, Readonly<Record<string, T>>>> | undefined,
+  derived: Readonly<Record<string, Readonly<Record<string, T>>>>,
+): Record<string, Record<string, T>> | undefined {
+  if (!derivesAnyClass(derived)) return own;
+  const merged: Record<string, Record<string, T>> = createIdentifierRecord();
+  for (const [fqClass, fields] of Object.entries(own ?? {})) {
+    const derivedFields = identifierEntry(derived, fqClass);
+    merged[fqClass] = derivedFields === undefined ? fields : { ...derivedFields, ...fields };
+  }
+  return overlayIdentifierRecord(derived, merged);
 }

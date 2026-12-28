@@ -1,5 +1,5 @@
 import { absoluteConstantDeclarations } from "../../../../contracts/absolute-type-ref.js";
-import { identifierEntry } from "../../../../contracts/identifier-record.js";
+import { identifierEntry, overlayIdentifierRecord } from "../../../../contracts/identifier-record.js";
 import type { CallContext, CallRef } from "../../../../contracts/types/codegraph.js";
 import { linearizeAncestors, typeOfReceiver } from "./strategies/index.js";
 
@@ -39,28 +39,25 @@ export function withRubyReceiverGuard(call: CallRef, ctx: CallContext): CallCont
       delete fields[guard.receiver];
       return {
         ...ctx,
-        ivarTypes: { ...ctx.ivarTypes, [owner]: ivars },
-        classFieldTypes: { ...ctx.classFieldTypes, [owner]: fields },
-        classFieldUnionTypes: {
-          ...ctx.classFieldUnionTypes,
+        ivarTypes: overlayIdentifierRecord(ctx.ivarTypes, { [owner]: ivars }),
+        classFieldTypes: overlayIdentifierRecord(ctx.classFieldTypes, { [owner]: fields }),
+        classFieldUnionTypes: overlayIdentifierRecord(ctx.classFieldUnionTypes, {
           [owner]: {
             ...identifierEntry(ctx.classFieldUnionTypes, owner),
             [guard.receiver]: narrowed,
           },
-        },
+        }),
       };
     }
     if (narrowed.form !== "instance") return ctx;
     return {
       ...ctx,
-      ivarTypes: {
-        ...ctx.ivarTypes,
+      ivarTypes: overlayIdentifierRecord(ctx.ivarTypes, {
         [owner]: { ...identifierEntry(ctx.ivarTypes, owner), [guard.receiver]: narrowed.name },
-      },
-      classFieldTypes: {
-        ...ctx.classFieldTypes,
+      }),
+      classFieldTypes: overlayIdentifierRecord(ctx.classFieldTypes, {
         [owner]: { ...identifierEntry(ctx.classFieldTypes, owner), [guard.receiver]: narrowed.name },
-      },
+      }),
     };
   }
   return {
