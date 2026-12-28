@@ -61,10 +61,12 @@ defaults `--path` to `process.cwd()`.
   fragment.
 - `name` is **sticky** across reindex — re-indexing a project preserves its
   registered name while overwriting all other fields.
-- Writes are atomic (write to `.tmp.<pid>`, then rename) AND protected by a
-  compare-and-swap (CAS) retry loop — 5 attempts with exponential backoff
-  (10ms → 160ms). The CAS read-modify-write protects parallel tea-rags
-  processes from clobbering each other's entries; exhausting the budget
+- Writes are atomic (write to `.tmp.<pid>`, then rename), and one process
+  writes at a time: every read-merge-write holds `registry.json.lock`, so
+  parallel tea-rags processes never lose each other's entries. A writer waits
+  up to 2 s for its turn. A lock left by a crashed process is taken over. A
+  compare-and-swap (CAS) check with 5 attempts still guards against older
+  versions that do not know the lock. When either budget runs out, the write
   throws `RegistryConcurrencyError` (`INFRA_REGISTRY_CONCURRENCY`).
 - The long-lived MCP server installs a directory-level `fs.watch` on
   `$TEA_RAGS_DATA_DIR` so external writes (an indexing run from a parallel
