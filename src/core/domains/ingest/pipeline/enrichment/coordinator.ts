@@ -1078,8 +1078,10 @@ export class EnrichmentCoordinator {
     // (bd tea-rags-mcp-6aytq).
     //
     // Behind a barrier: the skip stamps read here decide which stamps the run
-    // retires, and a stamp still queued would be missed (bd tea-rags-mcp-pb435).
+    // retires and which it need not write again, and a write still queued would
+    // be missed (bd tea-rags-mcp-pb435).
     const barrier = await this.markerStore.awaitQueuedPayloadWrites(physicalCollectionName);
+    const stampsConfirmed = barrier.kind === "drained";
     const scrollStartedAt = Date.now();
     const scopeFilter = recomputeScopePointFilter(languages, handedOverRelPaths);
     const skipStamps = new RecomputeSkipStamps(this.providersOf(matched));
@@ -1099,7 +1101,7 @@ export class EnrichmentCoordinator {
     await this.retireSkipStamps(
       physicalCollectionName,
       skipStamps,
-      skipStamps.retirements(feedBatches, absolutePath, barrier.kind === "drained"),
+      skipStamps.retirements(feedBatches, absolutePath, stampsConfirmed),
     );
 
     // The recompute's own writes to a provider's per-file store are ADDITIVE —
@@ -1203,6 +1205,7 @@ export class EnrichmentCoordinator {
         storeReadFailedProviderKeys,
         failedProviderErrors,
         statsRefreshDeferred: handedOverRelPaths !== undefined,
+        ...(stampsConfirmed ? { standingSkipStamps: skipStamps.standing } : {}),
       }),
     );
     // File phase.
@@ -1211,7 +1214,13 @@ export class EnrichmentCoordinator {
     // which is what makes `finalizeSignals` (and codegraph's `cg_run_stats`
     // write) fire, and what fills the RunState metrics the CLI reports.
     this.startChunkEnrichment(run, stored.chunkMap);
-    return this.awaitCompletion(run);
+    const applier = this.runStates.get(run)?.applier;
+    const metrics = await this.awaitCompletion(run);
+    pipelineLog.enrichmentPhase("RECOMPUTE_SKIP_STAMPS_UNCHANGED", {
+      collection: physicalCollectionName,
+      unchangedStamps: applier?.unchangedSkipStamps ?? 0,
+    });
+    return metrics;
   }
 
   /**
@@ -1805,7 +1814,7 @@ export class EnrichmentCoordinator {
   }
 
   private createRunState(spec: EnrichmentRunSpec): RunState {
-    const applier = new EnrichmentApplier(this.qdrant, undefined, this.providers);
+    const applier = new EnrichmentApplier(this.qdrant, undefined, this.providers, spec.standingSkipStamps);
     const chunkPhase = new ChunkPhase(applier, this.executor, this.blobReaderFactory);
     const filePhase = new FilePhase(applier, this.markerStore, this.executor);
     filePhase.bindChunkPhase(chunkPhase);

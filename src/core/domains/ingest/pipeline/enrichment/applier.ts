@@ -25,6 +25,7 @@ import { batchDeletePayloadWithRetry, batchSetPayloadWithRetry, type BatchWriteR
 import { MissedFileTracker } from "./missed-file-tracker.js";
 import { OmittedOverlayKeyCollector } from "./omitted-overlay-keys.js";
 import type { EnrichmentSkipReason } from "./policy.js";
+import type { StandingSkipStamps } from "./run-spec.js";
 import type { MissedFileChunk } from "./types.js";
 
 const BATCH_SIZE = 100;
@@ -165,6 +166,7 @@ interface FileOpEntry {
 }
 
 export class EnrichmentApplier {
+  private _unchangedSkipStamps = 0;
   private readonly matchedPaths = new Set<string>();
   private readonly missedTracker = new MissedFileTracker({
     sampleLimit: MISSED_PATH_SAMPLE_LIMIT,
@@ -215,6 +217,8 @@ export class EnrichmentApplier {
      * all — gets no delete, which is the behaviour before it existed.
      */
     overlayKeyOwners: readonly Pick<EnrichmentProvider, "key" | "optionalOverlayKeys">[] = [],
+    /** See `EnrichmentRunSpec.standingSkipStamps`; empty for every run but a recompute's. */
+    private readonly standingSkipStamps: StandingSkipStamps = new Map(),
   ) {
     this.optionalOverlayKeys = new Map(
       overlayKeyOwners.flatMap((owner) =>
@@ -255,6 +259,11 @@ export class EnrichmentApplier {
     return this.missedTracker.missedCount;
   }
 
+  /** Skip stamps {@link applySkipStamps} left alone because they already stood as asked. */
+  get unchangedSkipStamps(): number {
+    return this._unchangedSkipStamps;
+  }
+
   /** Bounded sample of missed paths (capped at MISSED_PATH_SAMPLE_LIMIT). */
   get missedPathSamples(): readonly string[] {
     return this.missedTracker.samples;
@@ -274,6 +283,13 @@ export class EnrichmentApplier {
    * provider+level sub-tree is deleted (`delete_payload` on `<provider>.<level>`)
    * and then written (`set_payload` with `key`), so after a stamp the level
    * holds `skippedAs` and nothing else — the state a fresh index would have.
+   *
+   * A stamp already standing alone with the same reason IS that state, so it is
+   * counted ({@link unchangedSkipStamps}) and not written: a recompute re-stamps
+   * the whole declined population, and those writes fill the queue the terminal
+   * markers then wait for (bd tea-rags-mcp-pb435).
+   *
+   * @returns how many stamps were written.
    */
   async applySkipStamps(
     collectionName: string,
@@ -281,10 +297,14 @@ export class EnrichmentApplier {
     level: "file" | "chunk",
     stamps: readonly { id: string | number; skippedAs: EnrichmentSkipReason }[],
   ): Promise<number> {
-    if (stamps.length === 0) return 0;
+    const levelKey = `${providerKey}.${level}`;
+    const standing = this.standingSkipStamps.get(levelKey);
+    const owedStamps = standing ? stamps.filter((s) => standing.get(String(s.id)) !== s.skippedAs) : stamps;
+    this._unchangedSkipStamps += stamps.length - owedStamps.length;
+    if (owedStamps.length === 0) return 0;
 
     const pointsByReason = new Map<EnrichmentSkipReason, (string | number)[]>();
-    for (const stamp of stamps) {
+    for (const stamp of owedStamps) {
       const points = pointsByReason.get(stamp.skippedAs) ?? [];
       points.push(stamp.id);
       pointsByReason.set(stamp.skippedAs, points);
@@ -293,10 +313,9 @@ export class EnrichmentApplier {
     const operations = [...pointsByReason].map(([skippedAs, points]) => ({
       payload: { skippedAs },
       points,
-      key: `${providerKey}.${level}`,
+      key: levelKey,
     }));
 
-    const levelKey = `${providerKey}.${level}`;
     let stamped = 0;
     for (let i = 0; i < operations.length; i += BATCH_SIZE) {
       const batch = operations.slice(i, i + BATCH_SIZE);

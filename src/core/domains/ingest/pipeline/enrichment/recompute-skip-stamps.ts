@@ -7,7 +7,8 @@
  * it. The recompute decides again for every point it feeds: where the policy now
  * ENRICHES, the overlay write merges beside the old stamp, so that stamp has to
  * go first; where it still declines, `EnrichmentApplier#applySkipStamps` replaces
- * the level itself and nothing has to be retired.
+ * the level itself and nothing has to be retired — nor written, when the level
+ * holds that stamp and no overlay ({@link RecomputeSkipStamps.standing}).
  *
  * The decision is not taken here: the file level asks `enrichmentSkipReason` and
  * the chunk level `partitionChunkEntries`, with the arguments `FilePhase` and
@@ -24,6 +25,7 @@ import type { ChunkItem } from "../infra/index.js";
 import type { BatchPayloadKeyDeleteOp } from "./batch-write.js";
 import { batchChunkMap } from "./chunk-phase.js";
 import { enrichmentSkipReason, partitionChunkEntries, type EnrichmentSkipReason } from "./policy.js";
+import type { StandingSkipStamps } from "./run-spec.js";
 import type { EnrichmentProvider } from "./types.js";
 
 const LEVELS = ["file", "chunk"] as const;
@@ -31,16 +33,28 @@ const LEVELS = ["file", "chunk"] as const;
 export class RecomputeSkipStamps {
   /** `<provider>.<level>.skippedAs` → ids of the points that carry it. */
   private readonly stampedIdsByKey: ReadonlyMap<string, Set<string>>;
+  private readonly standingByLevel: ReadonlyMap<string, Map<string, string>>;
 
   constructor(private readonly providers: readonly EnrichmentProvider[]) {
     this.stampedIdsByKey = new Map(
       providers.flatMap(({ key }) => LEVELS.map((level) => [skippedAsKey(key, level), new Set<string>()])),
     );
+    this.standingByLevel = new Map(
+      providers.flatMap(({ key }) => LEVELS.map((level) => [`${key}.${level}`, new Map<string, string>()])),
+    );
   }
 
   /** Payload keys {@link record} reads; the scroll must project every one. */
   get payloadKeys(): string[] {
-    return [...this.stampedIdsByKey.keys()];
+    return [...this.standingByLevel.keys()].flatMap((levelKey) => [`${levelKey}.skippedAs`, `${levelKey}.enrichedAt`]);
+  }
+
+  /**
+   * Stamps that stand alone on their level. `enrichedAt` is what tells: every
+   * overlay write carries it, and `applySkipStamps` deletes it with the overlay.
+   */
+  get standing(): StandingSkipStamps {
+    return this.standingByLevel;
   }
 
   /** Points carrying a stamp of any selected provider at any level. */
@@ -51,6 +65,12 @@ export class RecomputeSkipStamps {
   record(pointId: string, payload: Record<string, unknown>): void {
     for (const [key, stampedIds] of this.stampedIdsByKey) {
       if (resolvePayloadValue(payload, key) !== undefined) stampedIds.add(pointId);
+    }
+    for (const [levelKey, reasonByPoint] of this.standingByLevel) {
+      const reason = resolvePayloadValue(payload, `${levelKey}.skippedAs`);
+      if (typeof reason !== "string") continue;
+      if (resolvePayloadValue(payload, `${levelKey}.enrichedAt`) !== undefined) continue;
+      reasonByPoint.set(pointId, reason);
     }
   }
 

@@ -105,7 +105,11 @@
   the batches the two phases use, from stamps the recompute scroll read behind a
   drained barrier. Why the batches: without `moduleLines` a file's line count is
   only as complete as its batch, so a decision per whole file keeps a stamp the
-  chunk phase then writes an overlay beside (bd tea-rags-mcp-pb435).
+  chunk phase then writes an overlay beside (bd tea-rags-mcp-pb435). The same
+  read names the stamps that stand ALONE on their level
+  (`EnrichmentRunSpec.standingSkipStamps`); `applySkipStamps` leaves such a
+  stamp unwritten when the reason is the same. Only the recompute passes them:
+  any other run writes every stamp, because it has not read the level.
 
 ## Mechanics
 

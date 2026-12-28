@@ -31,6 +31,13 @@ export type EnrichmentRunScope =
   | { readonly kind: "wholeCorpus"; readonly languages: readonly string[] }
   | { readonly kind: "subset"; readonly languages: readonly string[] };
 
+/**
+ * Skip stamps known to stand ALONE on their level in the stored payload —
+ * `<provider>.<level>` → point id → `skippedAs` (bd tea-rags-mcp-pb435). A level
+ * holding an overlay beside the stamp is absent: it has to be rewritten.
+ */
+export type StandingSkipStamps = ReadonlyMap<string, ReadonlyMap<string, string>>;
+
 export interface EnrichmentRunSpec {
   /** Project root; each provider resolves its effective root from it. */
   readonly absolutePath: string;
@@ -80,6 +87,12 @@ export interface EnrichmentRunSpec {
    * (`IndexingOps#recomputeEnrichments`).
    */
   readonly statsRefreshDeferred?: boolean;
+  /**
+   * Stamps the run need not write again when it declines the same point for the
+   * same reason. Only the recompute knows them, from its scroll behind a drained
+   * barrier; omitted, every stamp is written.
+   */
+  readonly standingSkipStamps?: StandingSkipStamps;
 }
 
 /** A run's coverage is its scope's kind — derived, never set beside it, so the two cannot disagree. */
@@ -129,6 +142,8 @@ export function recomputeRunSpec(input: {
   failedProviderErrors?: ReadonlyMap<string, unknown>;
   /** See `EnrichmentRunSpec.statsRefreshDeferred`. */
   statsRefreshDeferred?: boolean;
+  /** See `EnrichmentRunSpec.standingSkipStamps`. */
+  standingSkipStamps?: StandingSkipStamps;
 }): EnrichmentRunSpec {
   const { languages, ...rest } = input;
   return { ...rest, crossPass: false, scope: { kind: "wholeCorpus", languages } };

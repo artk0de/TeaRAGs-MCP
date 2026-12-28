@@ -13,6 +13,7 @@ import { EnrichmentApplier } from "../../../../../../src/core/domains/ingest/pip
 import { EnrichmentCoordinator } from "../../../../../../src/core/domains/ingest/pipeline/enrichment/coordinator.js";
 import { EnrichmentMarkerStore } from "../../../../../../src/core/domains/ingest/pipeline/enrichment/marker-store.js";
 import { EnrichmentRecovery } from "../../../../../../src/core/domains/ingest/pipeline/enrichment/recovery.js";
+import { finalizeOnlyRunSpec } from "../../../../../../src/core/domains/ingest/pipeline/enrichment/run-spec.js";
 import type { EnrichmentProvider } from "../../../../../../src/core/domains/ingest/pipeline/enrichment/types.js";
 import { pipelineLog } from "../../../../../../src/core/domains/ingest/pipeline/infra/debug-log/index.js";
 import {
@@ -227,6 +228,86 @@ describe("recompute over stored skip stamps", () => {
 
     expect(await qdrant.level("c1", "git.file")).toEqual(enriched);
     expect(await qdrant.level("c1", "git.chunk")).toEqual(enriched);
+  });
+
+  describe("a stamp that is already there is not written again", () => {
+    const test = stampedAs("test");
+
+    it("unchanged at both levels: the point gets no write at all", async () => {
+      const qdrant = await seedStampedCollection([
+        { id: "c1", relativePath: "src/a.test.ts", payload: { git: test, codegraph: { symbols: test } } },
+        { id: "c2", relativePath: "src/b.test.ts" },
+      ]);
+
+      await recompute(qdrant, [provider("git", declineTests), provider("codegraph.symbols", declineTests)]);
+
+      expect(qdrant.writes.filter((w) => w.point === "c1")).toEqual([]);
+      expect(await qdrant.level("c1", "codegraph.symbols.chunk")).toEqual({ skippedAs: "test" });
+      expect(await qdrant.level("c2", "git.file")).toEqual({ skippedAs: "test" });
+      expect(loggedPhases("RECOMPUTE_SKIP_STAMPS_UNCHANGED")).toEqual([
+        expect.objectContaining({ unchangedStamps: 4 }),
+      ]);
+    });
+
+    it("judges each level on its own: only the level with another reason is rewritten", async () => {
+      const qdrant = await seedStampedCollection([
+        {
+          id: "c1",
+          relativePath: "src/a.test.ts",
+          payload: { git: { file: { skippedAs: "test" }, chunk: { skippedAs: "policy" } } },
+        },
+      ]);
+
+      await recompute(qdrant, [provider("git", declineTests)]);
+
+      expect(new Set(qdrant.writes.filter((w) => w.point === "c1").map((w) => w.key))).toEqual(new Set(["git.chunk"]));
+      expect(await qdrant.level("c1", "git.chunk")).toEqual({ skippedAs: "test" });
+    });
+
+    it("rewrites a level that also holds an overlay, even under the same reason", async () => {
+      const both = { skippedAs: "test", stale: 1, enrichedAt: "2026-01-01" };
+      const qdrant = await seedStampedCollection([
+        { id: "c1", relativePath: "src/a.test.ts", payload: { git: { file: both, chunk: both } } },
+      ]);
+
+      await recompute(qdrant, [provider("git", declineTests)]);
+
+      expect(await qdrant.level("c1", "git.file")).toEqual({ skippedAs: "test" });
+      expect(await qdrant.level("c1", "git.chunk")).toEqual({ skippedAs: "test" });
+    });
+
+    it("writes every stamp when the queue before the scroll never drained — the read may be stale", async () => {
+      const qdrant = await seedStampedCollection([{ id: "c1", relativePath: "src/a.test.ts", payload: { git: test } }]);
+      vi.spyOn(qdrant, "awaitQueuedUpdates").mockResolvedValue("wait_timeout");
+
+      await recompute(qdrant, [provider("git", declineTests)]);
+
+      expect(qdrant.writes).toContainEqual({ kind: "set", key: "git.file", point: "c1" });
+      expect(loggedPhases("RECOMPUTE_SKIP_STAMPS_UNCHANGED")).toEqual([
+        expect.objectContaining({ unchangedStamps: 0 }),
+      ]);
+    });
+
+    it("a run that is not a recompute writes its stamps as before", async () => {
+      const qdrant = await seedStampedCollection([{ id: "c1", relativePath: "src/a.test.ts", payload: { git: test } }]);
+      const coordinator = new EnrichmentCoordinator(qdrant as never, [provider("git", declineTests)]);
+      await coordinator.recomputeEnrichments(STAMPED_COLLECTION, PROJECT_ROOT, ["git"]);
+      qdrant.writes.length = 0;
+
+      const run = coordinator.beginRun(
+        finalizeOnlyRunSpec({ absolutePath: PROJECT_ROOT, collection: STAMPED_COLLECTION, onlyProviderKeys: ["git"] }),
+      );
+      coordinator.onChunksStored(run, [
+        {
+          chunkId: "c1",
+          chunk: { content: "", startLine: 1, endLine: 5, metadata: { filePath: `${PROJECT_ROOT}/src/a.test.ts` } },
+        } as never,
+      ]);
+      await coordinator.awaitCompletion(run);
+
+      expect(qdrant.writes).toContainEqual({ kind: "set", key: "git.file", point: "c1" });
+      expect(qdrant.writes).toContainEqual({ kind: "set", key: "git.chunk", point: "c1" });
+    });
   });
 
   describe("the retirement as a write", () => {
