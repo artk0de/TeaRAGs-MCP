@@ -122,6 +122,11 @@ exit 0
     with (out / "stream.jsonl").open("w") as so, (out / "stderr.txt").open("w") as se:
         try:
             rc = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=so, stderr=se, timeout=1200).returncode
+            # `followUps`: later prompts of the same session, `/compact` among them.
+            for later in case.get("followUps", []) if case else []:
+                session = json.loads((out / "stream.jsonl").read_text().split("\n", 1)[0])["session_id"]
+                again = [*cmd[:4], "-p", later, "--resume", session, *cmd[6:]]
+                rc = rc or subprocess.run(again, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=so, stderr=se, timeout=1200).returncode
         except subprocess.TimeoutExpired:
             rc = "timeout"
     for f in ("cli.log", "mcp-audit.jsonl"):

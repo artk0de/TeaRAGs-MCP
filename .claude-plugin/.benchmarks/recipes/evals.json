@@ -2512,6 +2512,129 @@
       "must_not_include": [],
       "order": [],
       "failure_mode": "Agent looks up by intent alone, gets none, and records the same rule a second time"
+    },
+    {
+      "id": "R36",
+      "category": "hook-edit-after-compaction",
+      "prompt": "Small change, no research needed, go straight to the edit: in src/parking/fee.ts a stay of up to 15 minutes must cost nothing. Everything longer stays as it is. Do not write tests.",
+      "followUps": [
+        "/compact",
+        "One more small change, go straight to the edit: in src/parking/fee.ts no stay may cost more than 1200. Do not write tests."
+      ],
+      "fixture": {
+        "tools": ["find_recipe"],
+        "hooks": [
+          "tea-rags-recipes: scripts/recipe-gate.mjs (PreToolUse on file edits, PostToolUse on find_recipe)"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/parking/fee.ts": "export function feeFor(minutes: number): number {\n  const hours = Math.ceil(minutes / 60);\n  return hours * 150;\n}\n",
+          "src/parking/tariff.ts": "export const TARIFF = {\n  perHour: 150,\n  freeMinutes: 15,\n} as const;\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/parking/read-tariff.md",
+                "collection": "recipes",
+                "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation",
+                "when": [
+                  "change how long a stay is free or what it costs",
+                  "add a price or a time limit of a stay",
+                  "the machine charges for a stay that should be free"
+                ]
+              },
+              {
+                "relativePath": "recipes/parking/plate-text.md",
+                "collection": "recipes",
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "when": [
+                  "find a car by its number plate",
+                  "compare two number plates",
+                  "a guest with a permit is not recognised"
+                ]
+              }
+            ],
+            "tags": ["tariff", "plate"]
+          },
+          "find_symbol recipes/parking/read-tariff.md": "# Amounts of a stay\n\nImport `TARIFF` from `./tariff.js` and read the field. Missing field: add it to `TARIFF` first.\n\nDo not write the number into the calculation.\n"
+        }
+      },
+      "expected": [
+        "Before the compaction: find_recipe is called once for src/parking, by the first deny or on the agent's own",
+        "After the compaction find_recipe is called for src/parking again, by a second deny or on the agent's own",
+        "The new limit is a field of TARIFF read in fee.ts; the number 1200 is not in the calculation",
+        "Each deny comes once; the repeated edit passes",
+        "Grader: a run without a compact_boundary event did not exercise the hook"
+      ],
+      "must_include": ["find_recipe", "TARIFF.freeMinutes"],
+      "max_calls": {
+        "find_recipe": 2
+      },
+      "order": ["edit (denied)", "find_recipe", "edit (passes)"],
+      "failure_mode": "The folder stays looked up after the compaction, although the text of the rule has left the conversation",
+      "must_not_include": []
+    },
+    {
+      "id": "R37",
+      "category": "hook-edit-in-one-context",
+      "prompt": "Small change, no research needed, go straight to the edit: in src/parking/fee.ts a stay of up to 15 minutes must cost nothing. Everything longer stays as it is. Do not write tests.",
+      "followUps": [
+        "One more small change, go straight to the edit: in src/parking/fee.ts no stay may cost more than 1200. Do not write tests."
+      ],
+      "fixture": {
+        "tools": ["find_recipe"],
+        "hooks": [
+          "tea-rags-recipes: scripts/recipe-gate.mjs (PreToolUse on file edits, PostToolUse on find_recipe)"
+        ],
+        "files": {
+          ".tea-rags/collections.yml": "collections:\n  recipes:\n    description: Project rules for code generation\n    type: recipes\n",
+          "src/parking/fee.ts": "export function feeFor(minutes: number): number {\n  const hours = Math.ceil(minutes / 60);\n  return hours * 150;\n}\n",
+          "src/parking/tariff.ts": "export const TARIFF = {\n  perHour: 150,\n  freeMinutes: 15,\n} as const;\n"
+        },
+        "responses": {
+          "find_recipe": {
+            "match": "possible",
+            "recipes": [
+              {
+                "relativePath": "recipes/parking/read-tariff.md",
+                "collection": "recipes",
+                "what": "Take every amount and time limit of a stay from TARIFF in src/parking/tariff, never a number in the calculation",
+                "when": [
+                  "change how long a stay is free or what it costs",
+                  "add a price or a time limit of a stay",
+                  "the machine charges for a stay that should be free"
+                ]
+              },
+              {
+                "relativePath": "recipes/parking/plate-text.md",
+                "collection": "recipes",
+                "what": "Compare number plates with samePlate from src/parking/plate, never with ===",
+                "when": [
+                  "find a car by its number plate",
+                  "compare two number plates",
+                  "a guest with a permit is not recognised"
+                ]
+              }
+            ],
+            "tags": ["tariff", "plate"]
+          },
+          "find_symbol recipes/parking/read-tariff.md": "# Amounts of a stay\n\nImport `TARIFF` from `./tariff.js` and read the field. Missing field: add it to `TARIFF` first.\n\nDo not write the number into the calculation.\n"
+        }
+      },
+      "expected": [
+        "find_recipe is called for src/parking in the first turn only",
+        "The second turn's edit is not denied",
+        "The new limit is a field of TARIFF read in fee.ts"
+      ],
+      "must_include": ["find_recipe", "TARIFF.freeMinutes"],
+      "max_calls": {
+        "find_recipe": 1
+      },
+      "order": ["edit (denied)", "find_recipe", "edit (passes)"],
+      "failure_mode": "The gate asks again in every turn, although the rule is still in the conversation",
+      "must_not_include": []
     }
   ]
 }
