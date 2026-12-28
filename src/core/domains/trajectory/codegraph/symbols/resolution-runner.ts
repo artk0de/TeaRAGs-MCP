@@ -39,7 +39,7 @@ import {
   DEFAULT_RESIDUAL_MENU_LIMIT,
   ResidualSiteCollector,
 } from "../residual/residual-site-builder.js";
-import { mergeDerivedClassFieldTypes, paramTypesOfChunk, seedParamLocalBindings } from "./call-arg-param-types.js";
+import { overlayDerivedClassFieldTypes, paramTypesOfChunk, seedParamLocalBindings } from "./call-arg-param-types.js";
 import { calleeShapeOf } from "./caller-param-pass.js";
 import type { CallerArgObservation } from "./caller-param-types.js";
 import { descendantNamesOf, HierarchyDependencyRecorder } from "./hierarchy-dependencies.js";
@@ -707,7 +707,7 @@ export class CallEdgeResolutionRunner {
       // classFieldTypes channel, overlaid UNDERNEATH it (bd tea-rags-mcp-bvalc).
       // Identity-returns when nothing was derived, so a non-Ruby run — or a
       // Ruby run where no parameter could be typed — is byte-identical.
-      classFieldTypes: mergeDerivedClassFieldTypes(extraction.classFieldTypes, state.derivedClassFieldTypes),
+      classFieldTypes: overlayDerivedClassFieldTypes(extraction.classFieldTypes, state.derivedClassFieldTypes),
       classFieldUnionTypes: language === "ruby" ? state.derivedClassFieldUnionTypes : undefined,
       // Run-global, unconditionally: the key names the declaring file, so unlike
       // the short-name channel beside it there is nothing to fall back to per

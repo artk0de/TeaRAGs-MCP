@@ -26,6 +26,6 @@ export * from "./signal-utils.js";
 export * from "./provider-selector.js";
 export * from "./embedding-provider.js";
 export * from "./codegraph-payload.js";
-export { createIdentifierRecord, identifierEntry } from "./identifier-record.js";
+export { createIdentifierRecord, identifierEntry, overlayIdentifierRecord } from "./identifier-record.js";
 export type { RegistryEnvCanonicalKey } from "./registry-env-groups.js";
 export { FIRST_INDEX_RESUME_DIR_SUFFIX, MIGRATION_COLLECTION_SUFFIX } from "./constants.js";

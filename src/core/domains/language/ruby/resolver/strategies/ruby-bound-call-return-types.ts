@@ -22,6 +22,7 @@ import {
   type CallResultBinding,
 } from "../../../../../contracts/types/codegraph.js";
 import type { RubyTypeRef } from "../../../../../contracts/types/language.js";
+import { RunScopedMemo } from "../../../kernel/index.js";
 import { rubyReceiverForm } from "../../type-ref.js";
 import { isModuleOnlyConstant } from "./ruby-active-record-return-types.js";
 import { qualifyFactTypeName } from "./ruby-fact-type-qualification.js";
@@ -320,6 +321,38 @@ function boundCallTypeRef(binding: string, ctx: CallContext): RubyTypeRef | unde
   return returnTypeOf({ form: "class", name: binding.slice(0, separator) }, binding.slice(separator + 1), ctx);
 }
 
+interface RubyCastReturnFact {
+  readonly owner: string;
+  readonly type: RubyTypeRef;
+}
+
+const castReturnFactsMemo = new RunScopedMemo<
+  Readonly<Record<string, RubyTypeRef>>,
+  ReadonlyMap<string, readonly RubyCastReturnFact[]>
+>();
+
+/** The run's cast facts on instance method `member`, in declaration order; indexed once per run (bd tea-rags-mcp-pb435). */
+function castReturnFactsOf(member: string, ctx: CallContext): readonly RubyCastReturnFact[] {
+  const { attributeCastReturnTypes, runScope } = ctx;
+  if (attributeCastReturnTypes === undefined) return [];
+  let index = castReturnFactsMemo.get(runScope, attributeCastReturnTypes);
+  if (index === undefined) {
+    const byMember = new Map<string, RubyCastReturnFact[]>();
+    for (const [key, type] of Object.entries(attributeCastReturnTypes)) {
+      const separator = key.lastIndexOf("#");
+      if (separator === -1) continue;
+      const name = key.slice(separator + 1);
+      const fact = { owner: key.slice(0, separator), type };
+      const facts = byMember.get(name);
+      if (facts === undefined) byMember.set(name, [fact]);
+      else facts.push(fact);
+    }
+    index = byMember;
+    castReturnFactsMemo.set(runScope, attributeCastReturnTypes, index);
+  }
+  return index.get(member) ?? [];
+}
+
 /**
  * An untyped written receiver can read a cast declaration in the caller's nearest
  * namespace when its declaring owners agree. Only the cast channel participates:
@@ -327,16 +360,16 @@ function boundCallTypeRef(binding: string, ctx: CallContext): RubyTypeRef | unde
  * A disagreement at the nearest namespace stops the read rather than widening it.
  */
 function scopedCastReturnType(member: string, ctx: CallContext): RubyTypeRef | undefined {
-  const facts = Object.entries(ctx.attributeCastReturnTypes ?? {}).filter(([key]) => key.endsWith(`#${member}`));
+  const facts = castReturnFactsOf(member, ctx);
+  if (facts.length === 0) return undefined;
   const nesting = ctx.callerScope.flatMap((scope) => scope.split("::"));
   for (let { length } = nesting; length > 0; length--) {
     const namespace = nesting.slice(0, length).join("::");
     const agreed = new Set<string>();
     let answered: RubyTypeRef | undefined;
-    for (const [key, value] of facts) {
-      const owner = key.slice(0, -member.length - 1);
+    for (const { owner, type } of facts) {
       if (owner !== namespace && !owner.startsWith(`${namespace}::`)) continue;
-      const qualified = qualifyFactTypeName(value, owner, ctx);
+      const qualified = qualifyFactTypeName(type, owner, ctx);
       if (qualified === undefined) continue;
       agreed.add(JSON.stringify(qualified));
       answered = qualified;
