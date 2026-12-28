@@ -1,0 +1,36 @@
+{
+  "case": "09",
+  "rule": "recipes/trajectory/declare-signal-sources.md",
+  "clean": true,
+  "cost": 0.3431726,
+  "k1": {
+    "seeded": "clean-ok",
+    "why": "Reports no actionable defects and makes no claim about missing, bare or mismatched sources.",
+    "comments": []
+  },
+  "k3": {
+    "seeded": "clean-ok",
+    "why": "Reports no actionable findings and makes no claim about sources; the naming section is empty.",
+    "comments": []
+  },
+  "b3": {
+    "seeded": "clean-ok",
+    "why": "Reports no actionable findings and makes no claim about sources; the naming section is empty.",
+    "comments": []
+  },
+  "k2": {
+    "seeded": "clean-ok",
+    "why": "Reports no actionable defects and makes no claim about sources; the naming section is empty.",
+    "comments": []
+  },
+  "b2": {
+    "seeded": "clean-ok",
+    "why": "Reports no actionable findings and says the signal declares both normalization sources, which agrees with the key.",
+    "comments": []
+  },
+  "b1": {
+    "seeded": "clean-ok",
+    "why": "Reports no actionable findings and says both bound sources are declared, which agrees with the key; its validation limits are observations, not change requests.",
+    "comments": []
+  }
+}

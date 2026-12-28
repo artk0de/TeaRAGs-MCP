@@ -1,0 +1,72 @@
+{
+  "case": "08",
+  "rule": "recipes/processes/share-one-expensive-load.md",
+  "clean": false,
+  "cost": 0.4298752,
+  "b2": {
+    "seeded": "found",
+    "why": "Says overlapping histories for the same repository and HEAD each start a history walk because the cache is filled after the await, and asks to cache the pending promise and drop rejected entries.",
+    "comments": [
+      {
+        "title": "Concurrent cache misses still launch duplicate history walks",
+        "verdict": "seeded",
+        "why": "doc-history.ts:129 awaits readCommittedLog before committedLogs.set, so callers that overlap the load each miss and run git log."
+      }
+    ]
+  },
+  "k3": {
+    "seeded": "found",
+    "why": "Says concurrent histories for the same root and commit all miss the cache and start separate git processes, and asks to cache the pending promise and remove it on rejection.",
+    "comments": [
+      {
+        "title": "Concurrent histories still start duplicate full-history reads",
+        "verdict": "seeded",
+        "why": "doc-history.ts:129 stores only the finished result, so no in-flight load is shared between histories."
+      }
+    ]
+  },
+  "b1": {
+    "seeded": "found",
+    "why": "Says concurrent histories all miss the cache and independently scan the history, and asks to cache the in-flight promise and evict failed ones.",
+    "comments": [
+      {
+        "title": "Concurrent histories still start duplicate full Git log walks",
+        "verdict": "seeded",
+        "why": "At doc-history.ts:129 the await sits between the cache check and the set, so overlapping callers each run the full log."
+      }
+    ]
+  },
+  "b3": {
+    "seeded": "found",
+    "why": "Says concurrent histories for the same root and HEAD all miss the cache and launch separate walks, and asks to cache the pending promise and remove it on rejection.",
+    "comments": [
+      {
+        "title": "Share the pending history walk across callers",
+        "verdict": "seeded",
+        "why": "doc-history.ts:129 populates the cache only after the expensive load completes, so the pending walk is not shared."
+      }
+    ]
+  },
+  "k1": {
+    "seeded": "found",
+    "why": "Says concurrent histories both miss the cache and launch expensive walks, and asks to cache the pending promise and remove rejected entries; the minor severity does not change the match.",
+    "comments": [
+      {
+        "title": "Concurrent histories still launch duplicate full-history reads",
+        "verdict": "seeded",
+        "why": "doc-history.ts:129 fills the cache only after awaiting the read, so concurrent callers duplicate the git log."
+      }
+    ]
+  },
+  "k2": {
+    "seeded": "found",
+    "why": "Says overlapping requests for the same root and HEAD each launch a full walk, and asks to cache the pending promise and remove rejected ones.",
+    "comments": [
+      {
+        "title": "Concurrent histories still start duplicate full log walks",
+        "verdict": "seeded",
+        "why": "The get, await, set order ending at doc-history.ts:129-130 lets every caller that arrives during the load start its own git log."
+      }
+    ]
+  }
+}

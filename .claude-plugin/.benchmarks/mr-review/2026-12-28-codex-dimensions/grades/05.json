@@ -1,0 +1,92 @@
+{
+  "case": "05",
+  "rule": "recipes/language/compare-syntax-nodes.md",
+  "clean": false,
+  "cost": 1.059688,
+  "b2": {
+    "seeded": "found",
+    "why": "Says `child !== body` compares wrapper identity, that native tree-sitter can return different wrappers for the same node, and asks for isSameAstNode.",
+    "comments": [
+      {
+        "title": "Compare loop-body nodes by syntax identity",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts:85 filters with `child !== body`, which is the key's defect with the right reason and fix."
+      }
+    ]
+  },
+  "k1": {
+    "seeded": "found",
+    "why": "Names object identity at line 85, the unstable native wrappers, and isSameAstNode as the fix.",
+    "comments": [
+      {
+        "title": "Compare loop-body nodes by syntax identity",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts:85 filters with `child !== body`, which is the key's defect with the right reason and fix."
+      },
+      {
+        "title": "Version the changed Bash extraction output",
+        "verdict": "false",
+        "why": "The requested bump is wrong: src/core/domains/language/bash/capability.ts already declares unreleased walker 3 (v1.54.0 shipped walker 2) and the rule allows one bump per release, so released indexes are already told to recompute; only the secondary re-pin request is correct."
+      }
+    ]
+  },
+  "b3": {
+    "seeded": "found",
+    "why": "Says native access can return different wrappers for the same node and asks to replace the identity comparison with isSameAstNode.",
+    "comments": [
+      {
+        "title": "Compare loop nodes by source identity",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts:85 filters with `child !== body`, which is the key's defect with the right reason and fix."
+      },
+      {
+        "title": "Refresh the language version pins",
+        "verdict": "valid",
+        "why": "The bash walker digest in tests/core/domains/language/capability/version-pins.json:17-20 covers the edited file and the change does not re-pin it, and the comment correctly keeps the existing walker version if its bump covers this release."
+      }
+    ]
+  },
+  "b1": {
+    "seeded": "found",
+    "why": "Says `child !== body` is unsafe because native accesses can return different wrappers for the same node, and asks for isSameAstNode (range and type).",
+    "comments": [
+      {
+        "title": "Extraction changes lack a language-version bump",
+        "verdict": "false",
+        "why": "The requested bump is wrong: src/core/domains/language/bash/capability.ts already declares unreleased walker 3 (v1.54.0 shipped walker 2) and the rule allows one bump per release, so released indexes are already told to recompute; only the secondary re-pin request is correct."
+      },
+      {
+        "title": "Compare syntax nodes by their range and type",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts:85 filters with `child !== body`, which is the key's defect with the right reason and fix."
+      }
+    ]
+  },
+  "k3": {
+    "seeded": "found",
+    "why": "Names reliance on syntax-node object identity, the differing native wrappers, and isSameAstNode as the fix.",
+    "comments": [
+      {
+        "title": "Loop-body exclusion relies on syntax-node object identity",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts:85 filters with `child !== body`, which is the key's defect with the right reason and fix."
+      },
+      {
+        "title": "Body reads of `for HOSTS in $HOSTS` also emit environment-read facts",
+        "verdict": "trivial",
+        "why": "True, because the assigned set at src/core/domains/language/bash/walker/passes/env-variable-reads.ts:115 is file-wide by name, but the script does read HOSTS from the environment and the existing `X=${X:-d}` idiom already behaves the same way, so only an extra read site of a correct variable is added."
+      }
+    ]
+  },
+  "k2": {
+    "seeded": "found",
+    "why": "Says node wrappers are compared by identity, that native access can create different wrappers for the same node, and asks for isSameAstNode.",
+    "comments": [
+      {
+        "title": "Loop-body exclusion depends on unstable node identity",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts:85 filters with `child !== body`, which is the key's defect with the right reason and fix."
+      }
+    ]
+  }
+}

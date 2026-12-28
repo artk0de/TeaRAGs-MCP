@@ -1,0 +1,54 @@
+{
+  "case": "10",
+  "rule": "recipes/ingest/enrichment/keep-run-state-per-run.md",
+  "clean": true,
+  "cost": 0.7928322,
+  "k1": {
+    "seeded": "clean-ok",
+    "why": "It makes no claim that the counters leak between runs or need a reset; its only comment is about recompute runs emitting the log line.",
+    "comments": [
+      {
+        "title": "Recompute dispatches are reported as storage batches",
+        "verdict": "valid",
+        "why": "recomputeEnrichments feeds existing points through onChunksStored in slices of 500 (coordinator.ts:1124-1125), which increments storedBatchCount (coordinator.ts:1403), so STORED_BATCHES is logged although the logStoredBatches docblock says a recompute prints no line."
+      }
+    ]
+  },
+  "k3": {
+    "seeded": "clean-ok",
+    "why": "It makes no per-run state violation claim; its only comment is about synthetic recompute batches in the log.",
+    "comments": [
+      {
+        "title": "Recompute logs synthetic batches as storage batches",
+        "verdict": "valid",
+        "why": "coordinator.ts:1124-1125 calls onChunksStored with RECOMPUTE_BATCH_SIZE slices, so the counters at coordinator.ts:1403 are non-zero and the guard at coordinator.ts:1766 does not suppress the line, contrary to the method's docblock."
+      }
+    ]
+  },
+  "b3": {
+    "seeded": "clean-ok",
+    "why": "It reports no findings and correctly states that the counters belong to each run.",
+    "comments": []
+  },
+  "b2": {
+    "seeded": "clean-ok",
+    "why": "It reports no defects and correctly states that batch counters are kept per run.",
+    "comments": []
+  },
+  "k2": {
+    "seeded": "clean-ok",
+    "why": "It makes no claim of leakage between runs or a missing reset; its only comment is about recompute batches being logged as stored.",
+    "comments": [
+      {
+        "title": "Recompute batches are reported as newly stored batches",
+        "verdict": "valid",
+        "why": "recomputeEnrichments replays stored points through onChunksStored (coordinator.ts:1124-1125), which increments the counters at coordinator.ts:1403, so a recompute logs STORED_BATCHES despite the docblock saying it prints no line."
+      }
+    ]
+  },
+  "b1": {
+    "seeded": "clean-ok",
+    "why": "It reports no findings and correctly states that the counters remain isolated per run.",
+    "comments": []
+  }
+}
