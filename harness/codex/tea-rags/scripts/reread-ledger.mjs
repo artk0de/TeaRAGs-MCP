@@ -617,6 +617,13 @@ const TREE_MOVING_GIT = new Set([
   "clean",
 ]);
 
+/** Whether a git call, given without the word `git`, can change files of the tree. */
+function movesTree(args) {
+  const at = args.findIndex((arg, i) => !arg.startsWith("-") && !["-C", "-c"].includes(args[i - 1]));
+  const reads = args[at] === "stash" && ["list", "show"].includes(args[at + 1]);
+  return !reads && TREE_MOVING_GIT.has(args[at] ?? "");
+}
+
 /**
  * A shell word with `~/`, `$NAME`, `${NAME}` and `${NAME:-default}` replaced from the command's own assignments,
  * then the environment; null when something else in it is only known to the shell.
@@ -670,10 +677,7 @@ export function bashWrites(command, cwd) {
         if (args.inPlace) args.files.forEach(add);
       } else if (name === "perl" && words.some((w) => /^-\w*i/.test(w.word))) operands.slice(1).forEach(add);
       else if (["tee", "rm", "mv", "cp", "truncate", "dd", "patch"].includes(name)) operands.forEach(add);
-      else if (
-        name === "git" &&
-        TREE_MOVING_GIT.has(words.find((w, i) => i > 0 && !w.word.startsWith("-"))?.word ?? "")
-      ) {
+      else if (name === "git" && movesTree(words.slice(1).map(({ word }) => word))) {
         all = true;
       }
     }

@@ -41,7 +41,7 @@ without the hint. `repro/run_qwen.py`. 18 of 18 answers correct.
 On this short fixture the rule shows no difference. On real tasks it does, see
 the next section.
 
-## Qwen Code, real tasks: the output rule and a rejected hook (67dya)
+## Qwen Code, real tasks: the output rule and the first hook (67dya)
 
 Test, lint and type-check runs in tasks on this repository; one row = all runs
 of that arm. "Repeats" = the same run again with no edit between.
@@ -57,10 +57,36 @@ The hook saved the whole output of a piped run to a file and named it. It works,
 but adds nothing to the rule: repeats 1 and 1. On the fixture (T1 and T5, 6
 repeats per arm): 0 runs of 12 repeated the suite with it, 2 of 12 without. Wall
 time on the real tasks: 482, 491, 330 s with it, 683, 373, 443 s without; one
-run without it left the task unsolved. Not merged.
+run without it left the task unsolved. Not merged in this form.
 
 The old-rule rows are earlier runs on an older plugin and other task mixes, so
 the size of the effect is indicative.
+
+## Qwen Code, real tasks: the hook after the fix
+
+Why it stayed silent in one run above: the agent sent its test output to a file
+itself, and the hook did not count `prettier` and `biome` as runs. Two more
+defects came out of the same check. A redirect to `$TMPDIR` cleared the list of
+lines already read, and `git -C <dir> checkout` did not clear it.
+
+Three runs with the fixed hook, commits `f09d8ec6c` (twice) and `48d0302a9`:
+
+| Check                                      | Result                                     |
+| ------------------------------------------ | ------------------------------------------ |
+| Piped runs saved whole                     | 7 of 7                                     |
+| Saved files the agent opened               | 0                                          |
+| Test runs repeated only to see more output | 0                                          |
+| Tasks solved                               | 3 of 3                                     |
+| Wall time                                  | 542, 524, 521 s                            |
+| List of read lines kept                    | 2 of 3; `git stash push` cleared the third |
+
+`f09d8ec6c` counts as solved with one failing test, "should throw
+OllamaTimeoutError on batch embed timeout without fallback": it fails on the
+finished commit too. Replay of recorded commands: all 180 piped Qwen runs are
+rewritten.
+
+The hook is a safety net and showed no gain in time. Merged on the owner's
+decision.
 
 ## What agents do after three single fetches, without the hint
 

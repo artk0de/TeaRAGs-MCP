@@ -164,6 +164,17 @@ for w in 'npm test > "$TMPDIR/o" 2>&1; tail "$TMPDIR/o"' 'npm test >${TMPDIR:-/t
   post s13t Bash "$(bash_in "$w")" '{"stdout":"ok"}'
   pre s13t Bash "$(bash_in 'sed -n 1,30p a.ts')"; noted "of a.ts already returned"; note $? "Bash: the ledger survives $w"
 done
+# Reading the stash moves no file; every other stash command does.
+for w in 'git stash list; git status --porcelain' "git stash show --stat 'stash@{0}'" 'git -C . stash list'; do
+  post s13v Read "$(read_in "$A" 1 30)" "$(jq -cn --rawfile c "$A" '{file:{content:$c,startLine:1,numLines:30}}')"
+  post s13v Bash "$(bash_in "$w")" '{"stdout":"ok"}'
+  pre s13v Bash "$(bash_in 'sed -n 1,30p a.ts')"; noted "of a.ts already returned"; note $? "Bash: the ledger survives $w"
+done
+for w in 'git stash' 'git stash pop' 'git stash push -- src' 'git -C . stash pop' 'git -C . checkout main'; do
+  post s13w Read "$(read_in "$A" 1 30)" "$(jq -cn --rawfile c "$A" '{file:{content:$c,startLine:1,numLines:30}}')"
+  post s13w Bash "$(bash_in "$w")" '{"stdout":"ok"}'
+  pre s13w Bash "$(bash_in 'sed -n 1,30p a.ts')"; silent; note $? "Bash: $w clears the ledger"
+done
 post s13t Bash "$(bash_in 'npm test > "$SOMEWHERE_UNKNOWN/o"')" '{"stdout":"ok"}'
 pre s13t Bash "$(bash_in 'sed -n 1,30p a.ts')"; silent; note $? "Bash: a target that cannot be resolved still clears it"
 post s13u Read "$(read_in "$A" 1 30)" "$(jq -cn --rawfile c "$A" '{file:{content:$c,startLine:1,numLines:30}}')"
