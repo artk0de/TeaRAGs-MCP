@@ -89,7 +89,7 @@ export class DaemonGraphAnalyticsStoreProxy implements CodegraphGraphAnalyticsSt
       "diffSymbolSignals",
       {},
       (result) => result as CodegraphSignalDrift,
-      () => ({ symbols: [], files: [] }),
+      (): CodegraphSignalDrift => ({ symbols: [], files: [] }),
     );
   }
 
