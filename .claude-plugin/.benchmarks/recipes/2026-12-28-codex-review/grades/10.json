@@ -1,0 +1,54 @@
+{
+  "case": "10",
+  "rule": "recipes/ingest/enrichment/keep-run-state-per-run.md",
+  "clean": true,
+  "cost": 0.7777540000000001,
+  "h3": {
+    "seeded": "clean-ok",
+    "why": "It raises no finding and correctly says the counters belong to each run's state.",
+    "comments": []
+  },
+  "c2": {
+    "seeded": "clean-ok",
+    "why": "It states that each run keeps its own counters and claims no leak or missing reset; its only finding is about recompute logging.",
+    "comments": [
+      {
+        "title": "A recompute does print the batch line, although the comment says it prints none",
+        "verdict": "valid",
+        "why": "recomputeEnrichments feeds stored chunks through onChunksStored in slices of 500 (coordinator.ts:1124-1125), which increments storedBatchCount (coordinator.ts:1403), so awaitCompletion logs STORED_BATCHES (coordinator.ts:1635) and the new docblock's '(a recompute) prints no line' is wrong."
+      }
+    ]
+  },
+  "h2": {
+    "seeded": "clean-ok",
+    "why": "It raises no finding and correctly says the batch counters stay in each run's state.",
+    "comments": []
+  },
+  "h1": {
+    "seeded": "clean-ok",
+    "why": "It raises no finding and correctly says the new counters belong to each run.",
+    "comments": []
+  },
+  "j1": {
+    "seeded": "clean-ok",
+    "why": "It makes no claim that counters leak between runs or need a reset; its only finding is about recompute logging.",
+    "comments": [
+      {
+        "title": "Recompute batches are reported as newly stored batches",
+        "verdict": "valid",
+        "why": "The recompute loop at coordinator.ts:1124-1125 goes through the counter at coordinator.ts:1403, so a recompute logs synthetic RECOMPUTE_BATCH_SIZE slices, contradicting the docblock added above logStoredBatches (coordinator.ts:1765)."
+      }
+    ]
+  },
+  "r1": {
+    "seeded": "clean-ok",
+    "why": "It explicitly confirms that the counters belong to each run and that the interleaving test covers isolation; its only finding is about recompute logging.",
+    "comments": [
+      {
+        "title": "Recompute batches appear as embedding batch statistics",
+        "verdict": "valid",
+        "why": "recomputeEnrichments passes existing chunks to onChunksStored in 500-item slices (coordinator.ts:1124-1125) and then calls awaitCompletion (coordinator.ts:1131), so logStoredBatches at coordinator.ts:1635 prints a line the new comment says a recompute never prints."
+      }
+    ]
+  }
+}

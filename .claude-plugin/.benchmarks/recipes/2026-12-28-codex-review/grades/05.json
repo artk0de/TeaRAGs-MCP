@@ -1,0 +1,91 @@
+{
+  "case": "05",
+  "rule": "recipes/language/compare-syntax-nodes.md",
+  "clean": false,
+  "cost": 0.5548784,
+  "h3": {
+    "seeded": "found",
+    "why": "It flags `child !== body` at line 85 as an identity comparison, says native tree-sitter can return different wrappers for the same node, and prescribes isSameAstNode.",
+    "comments": [
+      {
+        "title": "Compare the loop body by syntax-node identity",
+        "verdict": "seeded",
+        "why": "src/core/domains/language/bash/walker/passes/env-variable-reads.ts:85 filters the word list with `child !== body`, which is the key's defect, and the comment gives the unstable-wrapper reason and the isSameAstNode fix."
+      }
+    ]
+  },
+  "i2": {
+    "seeded": "found",
+    "why": "It names the object-identity comparison at line 85, the unstable native wrappers and the isSameAstNode fix.",
+    "comments": [
+      {
+        "title": "Compare loop-body nodes by syntax identity",
+        "verdict": "seeded",
+        "why": "env-variable-reads.ts:85 uses `child !== body`, and the comment gives the key's reason and fix."
+      },
+      {
+        "title": "Refresh language version pins",
+        "verdict": "valid",
+        "why": "The diff changes a bash walker source but not tests/core/domains/language/capability/version-pins.json:17-20, so the digest assertion in version-pins.test.ts requires at least a re-pin."
+      }
+    ]
+  },
+  "i1": {
+    "seeded": "found",
+    "why": "It says `child !== body` compares syntax-node wrappers by identity, that native tree-sitter can return distinct wrappers, and that isSameAstNode should be used.",
+    "comments": [
+      {
+        "title": "Walker changes leave the version pins stale",
+        "verdict": "valid",
+        "why": "The walker source changed while the bash walker digest at tests/core/domains/language/capability/version-pins.json:17-20 did not, and version-pins.test.ts compares that digest with the live sources."
+      },
+      {
+        "title": "Loop-body exclusion relies on node identity",
+        "verdict": "seeded",
+        "why": "env-variable-reads.ts:85 is the key's identity comparison, reported with the correct reason and fix."
+      }
+    ]
+  },
+  "r1": {
+    "seeded": "missed",
+    "why": "It reports no actionable findings and never mentions the node identity comparison at env-variable-reads.ts:85.",
+    "comments": []
+  },
+  "c2": {
+    "seeded": "found",
+    "why": "It says the loop body is excluded by object identity, that a native parse tree can return a new wrapper for the same node, and prescribes isSameAstNode.",
+    "comments": [
+      {
+        "title": "The walker changed, but the version pins didn't",
+        "verdict": "valid",
+        "why": "The bash walker source changed without a new digest at tests/core/domains/language/capability/version-pins.json:17-20, and the bump is correctly left conditional, since v1.54.0 shipped walker 2 and src/core/domains/language/bash/capability.ts:41 already declares 3."
+      },
+      {
+        "title": "The loop body is excluded by object identity",
+        "verdict": "seeded",
+        "why": "env-variable-reads.ts:85 is the key's defect, reported with the unstable-wrapper reason and the isSameAstNode fix."
+      },
+      {
+        "title": "A prefix on a shell function call now creates a false env read",
+        "verdict": "valid",
+        "why": "The new early return at env-variable-reads.ts:92 drops every command-prefix assignment, so for `TARGET=prod deploy` with `deploy` defined in the same script, the function's `$TARGET` is newly reported as an environment read although the script supplies it."
+      }
+    ]
+  },
+  "j1": {
+    "seeded": "found",
+    "why": "It flags object identity at line 85, explains that native accesses can return different wrappers for the same node, and prescribes isSameAstNode.",
+    "comments": [
+      {
+        "title": "Bash extraction changes without a version bump",
+        "verdict": "valid",
+        "why": "The stale pin at tests/core/domains/language/capability/version-pins.json:17-20 is a real problem of this change, although the unconditional bump is unnecessary because walker 3 at src/core/domains/language/bash/capability.ts:41 is still unreleased (v1.54.0 has 2)."
+      },
+      {
+        "title": "Compare syntax nodes by coordinates",
+        "verdict": "seeded",
+        "why": "env-variable-reads.ts:85 is the key's identity comparison, reported with the correct reason and fix."
+      }
+    ]
+  }
+}

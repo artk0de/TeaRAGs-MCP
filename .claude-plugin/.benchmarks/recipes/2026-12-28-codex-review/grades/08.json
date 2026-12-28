@@ -1,0 +1,87 @@
+{
+  "case": "08",
+  "rule": "recipes/processes/share-one-expensive-load.md",
+  "clean": false,
+  "cost": 0.5267942,
+  "h1": {
+    "seeded": "found",
+    "why": "Says the result is cached only after the scan finishes, so concurrent histories each scan, and asks to cache the pending promise and drop rejections.",
+    "comments": [
+      {
+        "title": "Concurrent histories repeat the full Git history scan",
+        "verdict": "seeded",
+        "why": "doc-history.ts:127-130 checks the cache, awaits readCommittedLog and only then sets the entry, so overlapping callers all miss."
+      }
+    ]
+  },
+  "c2": {
+    "seeded": "found",
+    "why": "The first finding says a second review arriving during the read starts another one, and asks to cache the promise before the first await and remove it on rejection.",
+    "comments": [
+      {
+        "title": "Reviews that start together each read the whole history",
+        "verdict": "seeded",
+        "why": "doc-history.ts:127-130 stores the finished pass only after the await, so overlapping reads each run git log."
+      },
+      {
+        "title": "A commit made mid-review can vanish from the result",
+        "verdict": "valid",
+        "why": "The change pins the log to the headSha captured at open (doc-history.ts:65,105) while the working-tree diff at doc-history.ts:154 still uses the live HEAD, so a commit landing in between appears in neither; the window is narrow but real."
+      },
+      {
+        "title": "A slow history read is still cut off by a total time limit",
+        "verdict": "trivial",
+        "why": "The fixed LOG_TIMEOUT_MS at doc-history.ts:106 is real and other bulk logs use execWithStallGuard, but this change did not introduce or worsen it, as the report itself admits."
+      }
+    ]
+  },
+  "r1": {
+    "seeded": "found",
+    "why": "Says concurrent histories for the same root and HEAD each launch a full walk, and asks to cache the pending promise and evict rejected loads.",
+    "comments": [
+      {
+        "title": "Concurrent histories still duplicate the full history walk",
+        "verdict": "seeded",
+        "why": "doc-history.ts:127-130 sets the cache entry only after awaiting readCommittedLog."
+      }
+    ]
+  },
+  "h2": {
+    "seeded": "found",
+    "why": "Says independent concurrent histories each miss the cache and launch a walk, and asks to cache the pending promise and remove it on rejection.",
+    "comments": [
+      {
+        "title": "Concurrent histories still launch duplicate full history walks",
+        "verdict": "seeded",
+        "why": "doc-history.ts:127-130 leaves the cache empty for the whole duration of the git log."
+      }
+    ]
+  },
+  "i3": {
+    "seeded": "found",
+    "why": "The major finding says overlapping histories each start a walk because caching happens after the await, and asks to store the pending promise and remove rejected entries.",
+    "comments": [
+      {
+        "title": "Concurrent requests repeat the full history walk",
+        "verdict": "seeded",
+        "why": "doc-history.ts:127-130 awaits readCommittedLog before committedLogs.set, so concurrent callers all miss."
+      },
+      {
+        "title": "The cache bounds entries but leaves memory use uncontrolled",
+        "verdict": "valid",
+        "why": "doc-history.ts:46-49 charges every pass a size of 1 in a ByteBoundedLru meant to bound bytes, so up to 8 full path maps of any size, including those of superseded HEADs, stay in a long-lived process."
+      }
+    ]
+  },
+  "j1": {
+    "seeded": "found",
+    "why": "Says concurrent histories each start a full walk because the result is cached after the load, and asks to cache the pending promise and remove rejected entries.",
+    "comments": [
+      {
+        "title": "Concurrent histories still repeat the full history walk",
+        "verdict": "seeded",
+        "why": "doc-history.ts:129-130 stores the pass only after the awaited git log completes."
+      }
+    ]
+  }
+}

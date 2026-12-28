@@ -1,0 +1,52 @@
+{
+  "case": "09",
+  "rule": "recipes/trajectory/declare-signal-sources.md",
+  "clean": true,
+  "cost": 0.5578725999999999,
+  "h3": {
+    "seeded": "clean-ok",
+    "why": "Reports no defects and makes no claim about sources or bounds.",
+    "comments": []
+  },
+  "c2": {
+    "seeded": "clean-ok",
+    "why": "States that both fields the signal reads are listed in its sources; none of its comments claims a sources or bounds violation.",
+    "comments": [
+      {
+        "title": "The test would still pass if the chunk's own bound were ignored",
+        "verdict": "false",
+        "why": "The loose >0.5 assertion is real (contributor-spread.test.ts:19), but the analysis is wrong: chunk and file commitCount are both 20, so computeAlpha (signal-utils.ts) gives alpha 1 and busy is 1.0 (0.667 with the default bound), not 0.6 and 0.53, and the suggested toBeCloseTo(0.6) would fail on correct code."
+      },
+      {
+        "title": "Three reference lists leave out the new weight key",
+        "verdict": "valid",
+        "why": "contributorSpread is missing from the full git weight key list at website/docs/agent-integration/search-strategies/index.md:85, the signal table at reranking.md:76 and the git matrix in signal-scoring-methods.md, although the change documents the key in git-enrichments.md; the suggested count of 15 is itself off, since the array now holds 16."
+      },
+      {
+        "title": "A test title gives the wrong count",
+        "verdict": "valid",
+        "why": "The change raised the assertion to toHaveLength(16) but left the title 'has 15 derived signal descriptors' at tests/core/domains/trajectory/git/signals.test.ts:14, so this change made the title wrong."
+      }
+    ]
+  },
+  "h2": {
+    "seeded": "clean-ok",
+    "why": "Reports no actionable findings and makes no claim about sources or bounds.",
+    "comments": []
+  },
+  "j1": {
+    "seeded": "clean-ok",
+    "why": "Reports no actionable findings and makes no claim about sources or bounds.",
+    "comments": []
+  },
+  "h1": {
+    "seeded": "clean-ok",
+    "why": "Reports no actionable findings and makes no claim about sources or bounds.",
+    "comments": []
+  },
+  "r1": {
+    "seeded": "clean-ok",
+    "why": "Reports no actionable findings, calls the implementation consistent and makes no claim about sources or bounds.",
+    "comments": []
+  }
+}
