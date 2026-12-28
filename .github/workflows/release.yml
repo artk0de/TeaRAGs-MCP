@@ -82,18 +82,13 @@ jobs:
       - name: Run provider verification tests
         run: npm run test:providers
 
-      - name: Verify npm token
-        run: |
-          echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > .npmrc
-          npm whoami --registry https://registry.npmjs.org/
-          rm .npmrc
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-
+      # npm needs no token: `tea-rags` has a trusted publisher bound to this
+      # repository and this FILE NAME, and @semantic-release/npm exchanges the
+      # job's OIDC token (`id-token: write` above) for a publish credential.
+      # Renaming this file breaks publishing until the publisher is recreated.
       - name: Release
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           # @semantic-release/git's push runs the husky pre-push hook, which is
           # the project-wide type-aware `npm run lint` (~6.6 GB RSS); the
           # runner's default ~4 GB heap OOMs it — same limit as ci.yml's Lint.
