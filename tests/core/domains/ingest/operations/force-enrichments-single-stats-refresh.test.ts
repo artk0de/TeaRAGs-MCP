@@ -96,7 +96,7 @@ describe("--force-enrichments — one statistics refresh per operation (bd tea-r
     ingest = new IngestFacade({
       qdrant: new MockQdrantManager() as never,
       embeddings: new MockEmbeddingProvider(),
-      config: { ...defaultTestConfig(), supportedExtensions: [".ts"] },
+      config: { ...defaultTestConfig(), enableGitMetadata: true, supportedExtensions: [".ts"] },
       trajectoryConfig: defaultTrajectoryConfig(),
       createChunkerPool: warmChunkerPoolFactory,
       statsCache: { load: () => null, save: () => undefined, lastWrittenAt: () => undefined },

@@ -272,8 +272,12 @@ describe("CompletionRunner", () => {
       key: "git",
       provider: {
         key: "git",
-        // Empty prefetch + backfill — applier.getMissedFileChunks() will be non-empty.
-        buildFileSignals: vi.fn().mockResolvedValue(new Map()),
+        // Empty prefetch — applier.getMissedFileChunks() will be non-empty — then
+        // a backfill read that finds the file, so the backfill writes an overlay.
+        buildFileSignals: vi
+          .fn()
+          .mockResolvedValueOnce(new Map())
+          .mockResolvedValue(new Map([["missed.ts", { commitCount: 1 }]])),
         buildChunkSignals: vi.fn().mockResolvedValue(new Map()),
         resolveRoot: (p: string) => p,
         fileSignalTransform: undefined,
@@ -289,7 +293,7 @@ describe("CompletionRunner", () => {
 
     // Stream a batch for a path that streamFileBatch/buildFileSignals returns no
     // overlay for — populates _missedFileChunks so step 3 (backfill) runs and
-    // sets backfillOccurred=true.
+    // writes the overlay its own read returns.
     filePhase.onBatch(fixturePhysicalCollectionName("coll"), "/repo", [
       { chunkId: "c-missed", chunk: { metadata: { filePath: "/repo/missed.ts" }, startLine: 1, endLine: 5 } } as any,
     ]);
@@ -300,7 +304,7 @@ describe("CompletionRunner", () => {
 
     await runner.run(fixturePhysicalCollectionName("coll"), contexts, Date.now());
 
-    // Backfill ran (missed > 0) → fireOnComplete invoked once with collectionName.
+    // Backfill wrote an overlay → fireOnComplete invoked once with collectionName.
     expect(cb).toHaveBeenCalledTimes(1);
     expect(cb).toHaveBeenCalledWith("coll");
   });
@@ -351,6 +355,90 @@ describe("CompletionRunner", () => {
     // (runner.run drains chunkPhase but no chunkWork was queued either), so
     // strict assertion: the post-backfill fire MUST NOT have fired.
     expect(cb).not.toHaveBeenCalled();
+  });
+
+  describe("the post-backfill statistics re-fire follows the write, not the miss (bd tea-rags-mcp-pb435)", () => {
+    /**
+     * Run a completion over `missed.ts`, which every provider's streaming read
+     * missed; each provider's backfill read then returns its entry in
+     * `backfillReads`. Returns how often the statistics callback fired.
+     */
+    async function statsFiresAfterBackfill(
+      backfillReads: Record<string, Map<string, Record<string, unknown>>>,
+      breakOverlayWrites = false,
+    ): Promise<{ fires: number; backfillRead: boolean }> {
+      const qdrant = new MockQdrantManager();
+      await seedMarkerPoint(qdrant, "coll");
+      const applier = new EnrichmentApplier(qdrant as any);
+      const marker = new EnrichmentMarkerStore(qdrant as any);
+      const filePhase = new FilePhase(applier, marker, new InlineEnrichmentExecutor());
+      const chunkPhase = new ChunkPhase(applier, new InlineEnrichmentExecutor());
+      const runner = new CompletionRunner({
+        filePhase,
+        chunkPhase,
+        backfiller: new EnrichmentBackfiller(applier, qdrant as any, new InlineEnrichmentExecutor()),
+        applier,
+        markerStore: marker,
+        executor: new InlineEnrichmentExecutor(),
+      });
+      const keys = Object.keys(backfillReads);
+      const contexts = new Map(
+        keys.map((key) => [
+          key,
+          {
+            key,
+            provider: {
+              key,
+              buildFileSignals: vi.fn().mockResolvedValueOnce(new Map()).mockResolvedValue(backfillReads[key]),
+              buildChunkSignals: vi.fn().mockResolvedValue(new Map()),
+              resolveRoot: (p: string) => p,
+            } as any,
+            effectiveRoot: "/repo",
+            ignoreFilter: null,
+          },
+        ]),
+      );
+      filePhase.init(contexts, fixturePhysicalCollectionName("coll"), "run-refire", "ts");
+      chunkPhase.init(contexts, fixturePhysicalCollectionName("coll"), "ts");
+      await marker.markRunStart("coll", keys, "run-refire", "ts");
+      filePhase.onBatch(fixturePhysicalCollectionName("coll"), "/repo", [
+        { chunkId: "c-missed", chunk: { metadata: { filePath: "/repo/missed.ts" }, startLine: 1, endLine: 5 } } as any,
+      ]);
+      await filePhase.drain();
+      if (breakOverlayWrites) {
+        const write = qdrant.batchSetPayload.bind(qdrant);
+        vi.spyOn(qdrant, "batchSetPayload").mockImplementation(async (coll, ops, options) => {
+          if (ops.some((op) => op.key === `${keys[0]}.file`)) throw new Error("qdrant blip");
+          return write(coll, ops, options);
+        });
+      }
+      const cb = vi.fn().mockResolvedValue(undefined);
+      chunkPhase.setOnComplete(cb);
+
+      await runner.run(fixturePhysicalCollectionName("coll"), contexts, Date.now());
+
+      return {
+        fires: cb.mock.calls.length,
+        backfillRead: [...contexts.values()].every((ctx) => ctx.provider.buildFileSignals.mock.calls.length === 2),
+      };
+    }
+
+    it("backfill ran, wrote nothing, no refire", async () => {
+      expect(await statsFiresAfterBackfill({ git: new Map() })).toEqual({ fires: 0, backfillRead: true });
+    });
+
+    it("re-fires when only one of two providers had something to write", async () => {
+      const overlay = new Map([["missed.ts", { commitCount: 1 }]]);
+      expect(await statsFiresAfterBackfill({ git: overlay, other: new Map() })).toEqual({
+        fires: 1,
+        backfillRead: true,
+      });
+    });
+
+    it("re-fires after a write that failed — part of it may have landed", async () => {
+      const overlay = new Map([["missed.ts", { commitCount: 1 }]]);
+      expect((await statsFiresAfterBackfill({ git: overlay }, true)).fires).toBe(1);
+    });
   });
 
   it("finalize file pass applies finalizeSignals overlays via applyFinalize", async () => {

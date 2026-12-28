@@ -56,14 +56,21 @@ export class EnrichmentBackfiller {
     private readonly executor: EnrichmentExecutor,
   ) {}
 
+  /**
+   * Backfill one provider's missed files. Overlays are the only thing it writes.
+   *
+   * @returns whether it ATTEMPTED to write a file or chunk overlay — the reason
+   *   to re-fire the statistics (bd tea-rags-mcp-pb435). Attempted, not landed:
+   *   a write that failed may still have landed in part.
+   */
   async runFor(
     physicalCollectionName: PhysicalCollectionName,
     ctx: ProviderContext,
     runStartedAt: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const missed = this.applier.getMissedFileChunks();
-    if (missed.size === 0) return;
-    if (!ctx.effectiveRoot) return;
+    if (missed.size === 0) return false;
+    if (!ctx.effectiveRoot) return false;
 
     const root = ctx.effectiveRoot;
     // Per-file enrichment policy: a generated file (scope "none") is a "missed
@@ -72,7 +79,7 @@ export class EnrichmentBackfiller {
     // resurrect the very git signals the policy suppresses. Drop scope-"none"
     // paths before backfill so the skip holds across this path too.
     const missedPaths = filterFileEnrichPaths(ctx.provider, Array.from(missed.keys()), root);
-    if (missedPaths.length === 0) return;
+    if (missedPaths.length === 0) return false;
     pipelineLog.enrichmentPhase("BACKFILL_START", {
       provider: ctx.key,
       missedFiles: missedPaths.length,
@@ -103,7 +110,7 @@ export class EnrichmentBackfiller {
         provider: ctx.key,
         error: error instanceof Error ? error.message : String(error),
       });
-      return;
+      return false;
     }
     const executorMs = Date.now() - start;
 
@@ -148,17 +155,24 @@ export class EnrichmentBackfiller {
       durationMs: Date.now() - start,
     });
 
-    await this.backfillChunkSignals(physicalCollectionName, ctx, backfillData, runStartedAt);
+    const chunkWriteAttempted = await this.backfillChunkSignals(
+      physicalCollectionName,
+      ctx,
+      backfillData,
+      runStartedAt,
+    );
+    return ops.length > 0 || chunkWriteAttempted;
   }
 
+  /** @returns whether it attempted to write a chunk overlay — see {@link runFor}. */
   private async backfillChunkSignals(
     physicalCollectionName: PhysicalCollectionName,
     ctx: ProviderContext,
     backfillData: Map<string, FileSignalOverlay>,
     runStartedAt: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const root = ctx.effectiveRoot;
-    if (!root) return;
+    if (!root) return false;
 
     const map = new Map<string, ChunkLookupEntry[]>();
     for (const [relPath, chunks] of this.applier.getMissedFileChunks()) {
@@ -178,7 +192,7 @@ export class EnrichmentBackfiller {
     // "file-only" (docs, oversized files) so chunk backfill never resurrects
     // the chunk signals the streaming chunk phase deliberately skipped.
     const scoped = filterChunkEnrichMap(ctx.provider, map, fileLinesOf, root);
-    if (scoped.size === 0) return;
+    if (scoped.size === 0) return false;
 
     const start = Date.now();
     pipelineLog.enrichmentPhase("CHUNK_BACKFILL_START", {
@@ -197,7 +211,7 @@ export class EnrichmentBackfiller {
         provider: ctx.key,
         error: error instanceof Error ? error.message : String(error),
       });
-      return;
+      return false;
     }
 
     const chunkKey = `${ctx.key}.chunk`;
@@ -230,5 +244,6 @@ export class EnrichmentBackfiller {
       chunks: ops.length,
       durationMs: Date.now() - start,
     });
+    return ops.length > 0;
   }
 }

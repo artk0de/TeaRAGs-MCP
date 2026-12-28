@@ -108,8 +108,8 @@ export type UnenrichedReader = (
  * post-backfill state.
  */
 export interface OutOfWindowBackfillOutcome {
-  /** Whether any missed files existed — drives the post-backfill stats re-fire. */
-  readonly occurred: boolean;
+  /** Whether any provider's backfill attempted an overlay write — drives the post-backfill stats re-fire. */
+  readonly writeAttempted: boolean;
 }
 
 /**
@@ -358,11 +358,16 @@ export class CompletionRunner {
         codegraphHeal,
       );
 
-      // 9. Re-fire stats callback if backfill wrote post-streaming overlays.
+      // 9. Re-fire stats callback if the backfill attempted to write overlays.
       // First fire (streaming end inside ChunkPhase) preserves the 896f343c
       // contract; this is a strictly-later second fire so listeners (StatsCache)
-      // reflect post-backfill state. Listeners must be idempotent.
-      if (backfill.occurred) {
+      // reflect the backfilled overlays. Missed files alone are no reason: a
+      // backfill that found nothing for them changed no payload, and the re-fire
+      // is a full collection scroll (bd tea-rags-mcp-pb435). Without it, what
+      // the finalize, deferred chunk and heal steps wrote after the first fire
+      // waits for the next refresh (bd tea-rags-mcp-0vgrv). Listeners must be
+      // idempotent.
+      if (backfill.writeAttempted) {
         // bd tea-rags-mcp-61gt2: this re-fire carried ~98 s on taxdome with no
         // log line of its own — it was the unlogged gap between chunkMarkers
         // and codegraphCompaction.
@@ -952,10 +957,10 @@ export class CompletionRunner {
    * Extracted so the completion sequence can OVERLAP it with the codegraph
    * finalize pass (see `run` step 2‖3). Skips defer-providers (codegraph) — they
    * have no miss-tracking; their overlays come from `applyFinalize`. Reports
-   * whether any missed files existed (drives the post-backfill stats re-fire),
-   * and when each provider's own backfill settled — the finalize pass waits on
-   * that per provider (bd tea-rags-mcp-21sr5). Providers still backfill one
-   * after another. `backfiller.runFor` is internally try/caught, so this never
+   * whether any provider attempted an overlay write (drives the post-backfill
+   * stats re-fire), and when each provider's own backfill settled — the finalize
+   * pass waits on that per provider (bd tea-rags-mcp-21sr5). Providers still
+   * backfill one after another. `backfiller.runFor` is internally try/caught, so this never
    * rejects.
    */
   private startBackfills(
@@ -966,15 +971,18 @@ export class CompletionRunner {
     const { filePhase, backfiller, applier } = this.deps;
     const settledByProvider = new Map<string, Promise<void>>();
     if (applier.getMissedFileChunks().size === 0) {
-      return { settledByProvider, outcome: Promise.resolve({ occurred: false }) };
+      return { settledByProvider, outcome: Promise.resolve({ writeAttempted: false }) };
     }
+    let writeAttempted = false;
     let previous: Promise<void> = Promise.resolve();
     for (const ctx of contexts.values()) {
       if (filePhase.hasPrefetchFailed(ctx.key) || ctx.provider.defersChunkEnrichment) continue;
-      const settled = previous.then(async () => backfiller.runFor(physicalCollectionName, ctx, runStartedAt));
+      const settled = previous.then(async () => {
+        if (await backfiller.runFor(physicalCollectionName, ctx, runStartedAt)) writeAttempted = true;
+      });
       settledByProvider.set(ctx.key, settled);
       previous = settled;
     }
-    return { settledByProvider, outcome: previous.then(() => ({ occurred: true })) };
+    return { settledByProvider, outcome: previous.then(() => ({ writeAttempted })) };
   }
 }

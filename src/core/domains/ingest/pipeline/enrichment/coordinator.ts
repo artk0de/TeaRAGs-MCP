@@ -316,7 +316,7 @@ export class EnrichmentCoordinator {
   /**
    * Optional callback fired after enrichment milestones, at most twice per run:
    * after ChunkPhase streaming + initial chunk enrichment settles, and after
-   * CompletionRunner's backfill when it produced overlays. Receives the
+   * CompletionRunner's backfill when it attempted overlay writes. Receives the
    * collectionName; errors are caught and logged, and listeners must be
    * idempotent. A run whose spec sets `statsRefreshDeferred` never fires it.
    * Bound to the current run's chunkPhase on assignment and re-bound
