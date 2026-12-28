@@ -1,0 +1,5 @@
+Declared boundaries of /private/tmp/bnd-cal-unused-r1-e/shop-reports
+Code: 0 violations in 7 judged imports
+  Judged: typescript
+  Accepted by an exception: 1 import
+No supported linter is configured, so no linter was checked

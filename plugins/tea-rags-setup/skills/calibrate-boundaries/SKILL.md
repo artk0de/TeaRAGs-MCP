@@ -86,7 +86,9 @@ this output, never from a text search.
   draft = imports per permission.
 - Draft from an existing file → what breaks it today, `staleExceptions`, and
   `unassigned.topDirectories` = code that grew outside it. Add a layer with
-  `mayDependOn: []` per such production directory, run again.
+  `mayDependOn: []` per such production directory, run again. Then count its
+  permissions: every `mayDependOn` in the draft set to `[]`, one run, the lists
+  put back as they were. A permission missing from that run = no import uses it.
 - `exitCode` 2 → `failure` / `incomplete` name the reason and a remedy. Remedy
   without `--force` → run it, count again. With `--force…` → print it, ask, go
   on with a note in the report.
@@ -109,8 +111,10 @@ Per layer pair with imports, first match:
 
 - Imports all `[type]` → the permission offered is `typeOnly`.
 - Permission no import uses → not in a new draft. In a linter draft
-  (`# not forbidden, unused`) → one disputed item for all of them, recommend:
-  drop.
+  (`# not forbidden, unused`) or an existing file → one disputed item naming all
+  of them, recommend: drop. A comment or doc plans the import → recommend: keep.
+  Step 2 gave exit 2 → counts may be low: check each by a text search for the
+  import before offering it.
 - Pairs without imports are forbidden by the format. No question; the table
   shows it.
 - A text or comment names who decides ("ask X before …") → repeat it beside the
@@ -137,14 +141,16 @@ round, most imports first, ≤ 3 rounds. Question 1 is always the consent:
 1. "Save these layers as `.tea-rags/boundaries.yml`?" — save (recommended) /
    keep the draft only. Existing file → "Apply these changes to …", each change
    named.
-2. Per disputed pair: `<A> → <B>, <n> imports: <files>. <evidence, one clause>`.
+2. Unused permissions, one question: drop all (such imports become forbidden,
+   nothing breaks today) / drop some, named / keep.
+3. Per disputed pair: `<A> → <B>, <n> imports: <files>. <evidence, one clause>`.
    Options, recommended first:
    - forbid — the <n> imports stay and `check` reports them until fixed; with a
      linter wired, lint fails too;
    - allow — `<B>` goes into `mayDependOn` of `<A>`;
    - exception for these files — only they pass, new ones fail. The reason is
      quoted from a comment or doc at the import; none there → the user types it.
-3. Linter found and not yet loading `.tea-rags/generated/`: edit its config —
+4. Linter found and not yet loading `.tea-rags/generated/`: edit its config —
    load the generated rules and drop the entries the yml now covers
    (recommended) / load only / leave it, print the lines.
 

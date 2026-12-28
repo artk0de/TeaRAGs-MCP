@@ -1,0 +1,25 @@
+diff --git a/.tea-rags/boundaries.draft.yml b/.tea-rags/boundaries.draft.yml
+new file mode 100644
+index 0000000..949ea68
+--- /dev/null
++++ b/.tea-rags/boundaries.draft.yml
+@@ -0,0 +1,19 @@
++# Layers of the shop. First match owns the file.
++version: 1
++layers:
++  api: # HTTP only
++    paths: ["src/api/**"]
++    mayDependOn: [orders, reports]
++  reports:
++    paths: ["src/reports/**"]
++    mayDependOn: [orders, db]
++  orders:
++    paths: ["src/orders/**"]
++    mayDependOn: [db]
++  db:
++    paths: ["src/db/**"]
++    mayDependOn: []
++exceptions:
++  - from: "src/api/health.ts"
++    to: "src/db/connection.ts"
++    reason: "the health check pings the database"

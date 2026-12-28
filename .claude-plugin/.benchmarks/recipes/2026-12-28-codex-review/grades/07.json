@@ -1,0 +1,87 @@
+{
+  "case": "07",
+  "rule": "recipes/storage/add-per-collection-file.md",
+  "clean": false,
+  "cost": 0.921842,
+  "h2": {
+    "seeded": "found",
+    "why": "It says the footprint factory and snapshot cleanup do not handle `<collection>.last-run.json`, so removing a collection leaves the file behind.",
+    "comments": [
+      {
+        "title": "Collection removal leaves the new history file behind",
+        "verdict": "seeded",
+        "why": "src/core/adapters/filesystem/last-index-run-store.ts:37 writes the file, but no artifact in src/core/domains/maintenance/footprint/factory.ts:75-85 covers it and the suffix list in snapshot-artifact.ts:11-17 omits it."
+      },
+      {
+        "title": "Saved durations measure different work depending on the wait flag",
+        "verdict": "valid",
+        "why": "src/cli/index-progress/supervisor.ts prints status at the `status` message in default mode but at `done` with --wait-enrichments, and rememberRun in src/cli/index-progress/report-printer.ts stores elapsedMs with no scope, so the compared durations can cover different work."
+      }
+    ]
+  },
+  "r1": {
+    "seeded": "found",
+    "why": "It says CollectionFootprintFactory.build has no artifact for the file and that collection removal leaves the history behind.",
+    "comments": [
+      {
+        "title": "Saved run files are missing collection lifecycle handling",
+        "verdict": "seeded",
+        "why": "src/core/domains/maintenance/footprint/factory.ts:75-85 lists no artifact for the file written at src/core/adapters/filesystem/last-index-run-store.ts:37."
+      }
+    ]
+  },
+  "i1": {
+    "seeded": "found",
+    "why": "It says the footprint factory has no artifact for the file and that collection teardown leaves it behind.",
+    "comments": [
+      {
+        "title": "Previous-run files lack collection lifecycle handling",
+        "verdict": "seeded",
+        "why": "src/core/domains/maintenance/footprint/factory.ts:75-85 lists no artifact for the file written at src/core/adapters/filesystem/last-index-run-store.ts:37."
+      }
+    ]
+  },
+  "c2": {
+    "seeded": "found",
+    "why": "Its first major comment says removing a project leaves the file behind and asks for a CollectionArtifact in CollectionFootprintFactory#build.",
+    "comments": [
+      {
+        "title": "Every indexed project will be reported as having leftover files",
+        "verdict": "seeded",
+        "why": "It states the leak on removal (src/core/domains/maintenance/footprint/factory.ts:75-85), and its orphan claim also holds: STORE_FILE in src/bootstrap/footprint-census.ts yields the logical name `code_x.last-run`, which src/core/domains/maintenance/footprint/census.ts:203-213 reports as store-leftover."
+      },
+      {
+        "title": "\"previous run\" can show a time for a run that hadn't finished",
+        "verdict": "valid",
+        "why": "In default mode src/cli/index-progress/supervisor.ts prints status before background enrichment ends, and rememberRun in src/cli/index-progress/report-printer.ts stores that moment as finishedAt with no wait or failure marker."
+      },
+      {
+        "title": "Nothing tests the path from the command to the saved record",
+        "verdict": "valid",
+        "why": "Only tests/cli/index-progress/report-printer-last-run.test.ts references lastRuns, and it builds the printer directly with jsonRenderer null, so dropping the hand-off in src/cli/index-progress/supervisor.ts would fail no test."
+      }
+    ]
+  },
+  "j1": {
+    "seeded": "found",
+    "why": "It says neither CollectionFootprintFactory#build nor SnapshotArtifact#remove covers the file, so purging an index leaves stale history on disk.",
+    "comments": [
+      {
+        "title": "Collection removal leaves the new history file behind",
+        "verdict": "seeded",
+        "why": "src/core/domains/maintenance/footprint/factory.ts:75-85 lists no artifact for the file, and src/core/domains/maintenance/footprint/snapshot-artifact.ts:39-50 does not delete a `.last-run.json` entry."
+      }
+    ]
+  },
+  "h3": {
+    "seeded": "found",
+    "why": "It says the per-collection file has no collection artifact, so purge does not handle it, and asks to register it for cleanup in CollectionFootprintFactory#build; the leftover file is implied rather than spelled out.",
+    "comments": [
+      {
+        "title": "Register the new per-collection file for cleanup",
+        "verdict": "seeded",
+        "why": "src/core/domains/maintenance/footprint/factory.ts:75-85 lists no artifact for the file written at src/core/adapters/filesystem/last-index-run-store.ts:37, so clone and purge skip it."
+      }
+    ]
+  }
+}

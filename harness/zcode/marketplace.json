@@ -23,7 +23,7 @@
       "name": "tea-rags-setup",
       "displayName": "TeaRAGs Setup",
       "source": "./tea-rags-setup",
-      "version": "0.11.0",
+      "version": "0.11.1",
       "description": "One-step TeaRAGs install — llama-server embeddings, plugin and MCP server, project registration, docs collections, terms, first index — plus re-tuning and terms calibration",
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/artk0de/TeaRAGs-MCP/main/assets/icons/tea-rags-setup.png"
@@ -32,7 +32,7 @@
       "name": "tea-rags-recipes",
       "displayName": "TeaRAGs Recipes",
       "source": "./tea-rags-recipes",
-      "version": "0.5.1",
+      "version": "0.5.3",
       "description": "Project rules for code generation: write, collect and audit recipes, make the agent look them up before its first edit in a folder, and show it the rules its change looks like breaking",
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/artk0de/TeaRAGs-MCP/main/assets/icons/tea-rags-recipes.png"

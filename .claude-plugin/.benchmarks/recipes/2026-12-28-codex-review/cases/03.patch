@@ -1,0 +1,118 @@
+diff --git a/src/core/domains/language/kotlin/resolver/kotlin-external-import.ts b/src/core/domains/language/kotlin/resolver/kotlin-external-import.ts
+new file mode 100644
+index 0000000000..6da6d532a5
+--- /dev/null
++++ b/src/core/domains/language/kotlin/resolver/kotlin-external-import.ts
+@@ -0,0 +1,37 @@
++/**
++ * Whether a call that resolved to nothing goes to a library an import names.
++ *
++ * `KotlinImportFileMapper` answers `unknown` for an import it cannot place, so
++ * it cannot tell a library class from one the project declares twice. The
++ * question here is narrower: the import names a type or a function, and no JVM
++ * file of the project declares anything of that name.
++ */
++
++import type { CallContext, CallRef } from "../../../../contracts/types/codegraph.js";
++import { kotlinReceiverType } from "./kotlin-receiver-type.js";
++import { lookupKotlinSymbolsByShortName } from "./kotlin-symbol-lookup.js";
++
++/** `List` of `List<String>?`: the name an import can bind. */
++function bareTypeName(typeName: string): string {
++  return typeName.replace(/<.*$/s, "").replace(/\?+$/, "").trim();
++}
++
++/**
++ * The name whose import decides: the declared type of a typed receiver, the
++ * receiver itself when it is a type or an object, the member of a bare call.
++ */
++function importedNameOf(call: CallRef, ctx: CallContext): string {
++  const { receiver } = call;
++  if (receiver === null) return call.member;
++  const declared = kotlinReceiverType({ ...call, receiver }, ctx);
++  if (declared === null) return receiver;
++  return declared.form === "instance" ? bareTypeName(declared.name) : "";
++}
++
++export function kotlinCallTargetsExternalImport(call: CallRef, ctx: CallContext): boolean {
++  if (ctx.symbolTable.size() === 0) return false;
++  const name = importedNameOf(call, ctx);
++  if (name === "" || name.includes(".")) return false;
++  const imported = ctx.imports.some(({ importText }) => importText.endsWith(`.${name}`));
++  return imported && lookupKotlinSymbolsByShortName(ctx, name).length === 0;
++}
+diff --git a/src/core/domains/language/kotlin/resolver/kotlin-resolver.ts b/src/core/domains/language/kotlin/resolver/kotlin-resolver.ts
+index 371e34bd4d..2ec3c8de61 100644
+--- a/src/core/domains/language/kotlin/resolver/kotlin-resolver.ts
++++ b/src/core/domains/language/kotlin/resolver/kotlin-resolver.ts
+@@ -30,6 +30,7 @@ import {
+ } from "../../../../contracts/types/codegraph.js";
+ import type { SymbolResolutionStrategy } from "../../../../contracts/types/language.js";
+ import { JvmImportFileEdgeResolver, resolveViaChain } from "../../kernel/index.js";
++import { kotlinCallTargetsExternalImport } from "./kotlin-external-import.js";
+ import { KotlinImportFileMapper } from "./kotlin-import-file-mapper.js";
+ import { lookupKotlinSymbolsByShortName } from "./kotlin-symbol-lookup.js";
+ import {
+@@ -66,6 +67,15 @@ export class KotlinCallResolver implements CallResolver {
+     return this.importFileEdges.resolveFileEdges(extraction, ctx);
+   }
+ 
++  /**
++   * An unresolved call into a library: `Json.encodeToString()`, `client.get()`
++   * on a declared `HttpClient`, a bare `runBlocking()`. It is counted apart from
++   * the misses, so the success rate covers calls the project can answer.
++   */
++  targetsExternalImport(call: CallRef, ctx: CallContext): boolean {
++    return kotlinCallTargetsExternalImport(call, ctx);
++  }
++
+   /**
+    * Whether a JVM file declares the member — the miss classifier's denominator
+    * question (bd tea-rags-mcp-329tb.1). The chain lands on Java and Kotlin files
+diff --git a/tests/core/domains/language/kotlin/resolver/kotlin-resolver.test.ts b/tests/core/domains/language/kotlin/resolver/kotlin-resolver.test.ts
+index 0d7ca5d0b4..d052407ed3 100644
+--- a/tests/core/domains/language/kotlin/resolver/kotlin-resolver.test.ts
++++ b/tests/core/domains/language/kotlin/resolver/kotlin-resolver.test.ts
+@@ -161,3 +161,42 @@ describe("KotlinCallResolver import file edges", () => {
+     expect(edges).toEqual([{ targetRelPath: "src/main/kotlin/com/acme/Repo.kt", importText: "com.acme.Repo" }]);
+   });
+ });
++
++describe("KotlinCallResolver library calls", () => {
++  function libraryCtx(imports: string[], extra: Partial<CallContext> = {}): CallContext {
++    const table = new InMemoryGlobalSymbolTable();
++    table.upsertFile("src/main/kotlin/com/acme/Repo.kt", [
++      def({ symbolId: "Repo", relPath: "src/main/kotlin/com/acme/Repo.kt", scope: [], symbolKind: "class" }),
++    ]);
++    return {
++      ...ctx("App.kt", ["App"], table),
++      imports: imports.map((importText, i) => ({ importText, startLine: i + 1 })),
++      ...extra,
++    };
++  }
++
++  it("counts a call on an imported library object as external", () => {
++    const call = { callText: "Json.encodeToString(x)", receiver: "Json", member: "encodeToString", startLine: 5 };
++    const resolver = new KotlinCallResolver();
++    expect(resolver.targetsExternalImport(call, libraryCtx(["kotlinx.serialization.json.Json"]))).toBe(true);
++    expect(resolver.targetsExternalImport(call, libraryCtx([]))).toBe(false);
++  });
++
++  it("reads the declared type of a property receiver", () => {
++    const call = { callText: "client.get(url)", receiver: "client", member: "get", startLine: 7 };
++    const context = libraryCtx(["io.ktor.client.HttpClient"], { classFieldTypes: { App: { client: "HttpClient?" } } });
++    expect(new KotlinCallResolver().targetsExternalImport(call, context)).toBe(true);
++  });
++
++  it("counts a bare call to an imported library function as external", () => {
++    const call = { callText: "runBlocking { }", receiver: null, member: "runBlocking", startLine: 3 };
++    expect(new KotlinCallResolver().targetsExternalImport(call, libraryCtx(["kotlinx.coroutines.runBlocking"]))).toBe(
++      true,
++    );
++  });
++
++  it("keeps a call on an imported project class as a miss", () => {
++    const call = { callText: "Repo.missing()", receiver: "Repo", member: "missing", startLine: 4 };
++    expect(new KotlinCallResolver().targetsExternalImport(call, libraryCtx(["com.acme.Repo"]))).toBe(false);
++  });
++});

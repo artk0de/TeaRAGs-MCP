@@ -1,0 +1,25 @@
+diff --git a/.tea-rags/boundaries.draft.yml b/.tea-rags/boundaries.draft.yml
+new file mode 100644
+index 0000000..f2c4bb8
+--- /dev/null
++++ b/.tea-rags/boundaries.draft.yml
+@@ -0,0 +1,19 @@
++# Agreed with the team on 12 May. Ask Mira before you loosen a rule.
++version: 1
++layers:
++  api: # HTTP only
++    paths: ["src/api/**"]
++    mayDependOn: [orders]
++  orders:
++    paths: ["src/orders/**"]
++    mayDependOn: [db]
++  db:
++    paths: ["src/db/**"]
++    mayDependOn: []
++  jobs:
++    paths: ["src/jobs/**"]
++    mayDependOn: [orders]
++exceptions:
++  - from: "src/api/health.ts"
++    to: "src/db/connection.ts"
++    reason: "the health check pings the database"
