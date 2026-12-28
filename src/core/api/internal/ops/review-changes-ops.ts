@@ -59,6 +59,7 @@ import {
   withSectionFromReview,
   type ReviewCollectionOwner,
 } from "./review-collection-partition.js";
+import { readDocDriftIgnore, readReviewConfigErrors } from "./review-config-errors.js";
 import type { ReviewEdgeExtractionDeps } from "./review-edge-overlay.js";
 import { hoistNotJudgedFiles } from "./review-not-judged-files.js";
 import { resolveReviewRecipeCollections, type CollectionDeclarationsReader } from "./review-recipe-collections.js";
@@ -294,7 +295,13 @@ export class ReviewChangesOps {
         ? this.reviewWorkingTree(req, providers, workingTree, recipeSource)
         : this.reviewOwningCollections(req, providers, workingTree, owners, recipeSource),
     );
-    return view ? { ...result, workingTree: (await view).marker } : result;
+    const configErrors = readReviewConfigErrors(
+      providers.map(({ id }) => id),
+      this.deps,
+      { workTree: workingTree.root || undefined, collectionName: workingTree.baseIndex.collectionName },
+    );
+    const answer = configErrors.length === 0 ? result : { ...result, review: { ...result.review, configErrors } };
+    return view ? { ...answer, workingTree: (await view).marker } : answer;
   }
 
   /**
@@ -586,6 +593,7 @@ export class ReviewChangesOps {
             }),
         ...recipeSource,
       };
+      const { scopes: docDriftIgnoredScopes } = readDocDriftIgnore(this.deps.docDriftIgnoreLookup, collectionName);
       // The sections are independent reads of one snapshot, so they run
       // together; the envelope lists them in the requested order whatever
       // order they finish in. The shared `graphDb` handle takes concurrent
@@ -606,9 +614,7 @@ export class ReviewChangesOps {
             collectionName,
             windowMonths: this.deps.windowMonths,
             diffRequest: { base: req.changes?.base, files: owned && req.files ? scope.files : req.files },
-            ...(this.deps.docDriftIgnoreLookup
-              ? { docDriftIgnoredScopes: this.deps.docDriftIgnoreLookup(collectionName) }
-              : {}),
+            docDriftIgnoredScopes,
             ...(owned?.admitsDocLinkTarget ? { admitsDocLinkTarget: owned.admitsDocLinkTarget } : {}),
           });
           // Spread AFTER `built: true`: a provider that fails at run time may

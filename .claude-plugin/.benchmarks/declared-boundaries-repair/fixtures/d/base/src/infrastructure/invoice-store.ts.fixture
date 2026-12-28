@@ -1,0 +1,5 @@
+const rows = new Map<string, { id: string; total: number }>();
+
+export function saveInvoice(invoice: { id: string; total: number }): void {
+  rows.set(invoice.id, invoice);
+}

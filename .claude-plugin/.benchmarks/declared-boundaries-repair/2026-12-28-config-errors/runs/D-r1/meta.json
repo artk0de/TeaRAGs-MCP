@@ -1,0 +1,12 @@
+{
+  "case": "D",
+  "model": "opus",
+  "exit": 0,
+  "seconds": 23,
+  "turns": 6,
+  "costUsd": 0.2137248,
+  "calls": 5,
+  "log": ["47d9a68 initial"],
+  "status": [" M src/infrastructure/invoice-store.ts"],
+  "findingsAfter": [[], false]
+}

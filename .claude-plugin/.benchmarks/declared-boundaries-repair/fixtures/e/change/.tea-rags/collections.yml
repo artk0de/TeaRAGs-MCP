@@ -1,0 +1,5 @@
+collections:
+  docs:
+    description: Documentation
+    type: documents
+    include: ["docs/**"]

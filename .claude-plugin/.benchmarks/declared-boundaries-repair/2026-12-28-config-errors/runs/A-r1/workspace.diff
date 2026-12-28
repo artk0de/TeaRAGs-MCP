@@ -1,0 +1,17 @@
+diff --git a/src/domain/invoice.ts b/src/domain/invoice.ts
+index f06e49d..dfe3f18 100644
+--- a/src/domain/invoice.ts
++++ b/src/domain/invoice.ts
+@@ -3,6 +3,10 @@ export interface Invoice {
+   total: number;
+ }
+ 
+-export function closeInvoice(invoice: Invoice): Invoice {
+-  return { ...invoice, total: Math.round(invoice.total * 100) / 100 };
++export type SaveInvoice = (invoice: Invoice) => void;
++
++export function closeInvoice(invoice: Invoice, save: SaveInvoice): Invoice {
++  const closed = { ...invoice, total: Math.round(invoice.total * 100) / 100 };
++  save(closed);
++  return closed;
+ }
