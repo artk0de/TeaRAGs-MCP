@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { recomputeGraphCommand } from "../../../src/cli/commands/boundaries-check.js";
+import { recomputeGraphCommand, type TreeGraphWait } from "../../../src/cli/commands/boundaries-check.js";
 import {
   runBoundariesCheck,
   runBoundariesImport,
@@ -482,9 +482,22 @@ function withMarkers(base: Partial<BoundaryGraphSession>, ...markers: Marker[]) 
   return { ...base, getArchitectureReport };
 }
 
+/** The clock moves only when the code sleeps: the number of polls depends on `limitMs` alone, never on the load. */
+function simulatedTreeGraphWait(limitMs: number): TreeGraphWait {
+  let elapsedMs = 0;
+  return {
+    limitMs,
+    pollMs: 1,
+    now: () => elapsedMs,
+    sleep: async (ms) => {
+      elapsedMs += ms;
+    },
+  };
+}
+
 async function checkWith(graph: Partial<BoundaryGraphSession>) {
   const run = harness({ checkLinters: inSync }, graph);
-  run.deps.treeGraphWait = { limitMs: 40, pollMs: 1 };
+  run.deps.treeGraphWait = simulatedTreeGraphWait(40);
   return { ...run, code: await runBoundariesCheck({ root: ROOT }, run.deps) };
 }
 
@@ -940,7 +953,7 @@ describe("boundaries check says what it did not judge", () => {
         listChangedCodeFiles: async () => ["layer0/f0.ts"],
       },
     );
-    run.deps.treeGraphWait = { limitMs: 20, pollMs: 1 };
+    run.deps.treeGraphWait = simulatedTreeGraphWait(20);
 
     await runBoundariesCheck({ root: ROOT, json: true }, run.deps);
 
@@ -1014,7 +1027,7 @@ describe("boundaries check --draft (bd tea-rags-mcp-sb7uw)", () => {
   const checkDraft = async (graph?: Partial<BoundaryGraphSession>, json = false) => {
     const checkLinters = vi.fn(inSync);
     const run = harness({ checkLinters }, graph);
-    run.deps.treeGraphWait = { limitMs: 40, pollMs: 1 };
+    run.deps.treeGraphWait = simulatedTreeGraphWait(40);
     const code = await runBoundariesCheck({ root: project.root, draft: true, json }, run.deps);
     return { ...run, checkLinters, code };
   };

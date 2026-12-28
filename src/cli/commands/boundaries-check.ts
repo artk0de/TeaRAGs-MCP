@@ -95,6 +95,10 @@ export interface OutdatedBoundaryGraph {
 export interface TreeGraphWait {
   limitMs: number;
   pollMs: number;
+  /** Default: `Date.now`. */
+  now?: () => number;
+  /** Default: a `setTimeout` delay. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /** A little over the time one tree graph build is given. */
@@ -340,11 +344,15 @@ async function listUnparsedCode(report: ArchitectureReport, reader: BoundaryCode
   return changedCode === undefined ? unparsed : unparsed.filter((path) => changedCode.includes(path));
 }
 
+async function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /** The report over the tree's own graph when it gets ready in time, with the changed code it does not cover. */
 async function readReportOfTree(
   root: string,
   reader: BoundaryCodeReader,
-  { limitMs, pollMs }: TreeGraphWait,
+  { limitMs, pollMs, now = Date.now, sleep = defaultSleep }: TreeGraphWait,
   notice: (text: string) => void,
 ): Promise<{ report: ArchitectureReport; unjudgedChanges: readonly string[] | undefined }> {
   const readReport = async () =>
@@ -354,7 +362,7 @@ async function readReportOfTree(
       limit: Number.MAX_SAFE_INTEGER,
       evidenceLimit: "all",
     });
-  const deadline = Date.now() + limitMs;
+  const deadline = now() + limitMs;
   let announced = false;
   for (;;) {
     const report = await readReport();
@@ -362,10 +370,10 @@ async function readReportOfTree(
     const coversTree = !tree || tree.floors.includes("codegraph") || tree.changedFiles + tree.deletedFiles === 0;
     const unjudgedChanges = coversTree ? [] : await reader.listChangedCodeFiles();
     const isWorthWaiting = (unjudgedChanges?.length ?? 0) > 0 && isTreeGraphPending(tree?.treeGraphUnavailable);
-    if (!isWorthWaiting || Date.now() >= deadline) return { report, unjudgedChanges };
+    if (!isWorthWaiting || now() >= deadline) return { report, unjudgedChanges };
     if (!announced) notice(`Waiting for the graph of the working tree, up to ${Math.ceil(limitMs / 1000)} s\n`);
     announced = true;
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    await sleep(pollMs);
   }
 }
 
