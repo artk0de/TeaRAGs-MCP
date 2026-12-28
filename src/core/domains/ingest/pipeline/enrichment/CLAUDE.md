@@ -95,13 +95,17 @@
   now-stale stamps. Why: an unstamped decline stays a recovery candidate on
   every run forever; a stale stamp hides the point from recovery permanently.
   The one path that enforces it is the recompute:
-  `EnrichmentCoordinator#retireSkipStamps` deletes the selected providers'
-  `skippedAs` over the run's scope before rebuilding, and the run re-stamps what
-  the policy still declines (bd tea-rags-mcp-ckfof) — an overlay write alone
-  merges beside the old stamp. So a loosening reaches existing points through
+  `EnrichmentCoordinator#retireSkipStamps` deletes, by point id and before the
+  run opens, the `skippedAs` of the points the current policy enriches at that
+  level (bd tea-rags-mcp-ckfof) — an overlay write alone merges beside the old
+  stamp. So a loosening reaches existing points through
   `--force-enrichments <provider>`, never through an incremental run; any other
   writer that re-decides the policy over existing points owes the same
-  retirement.
+  retirement. `RecomputeSkipStamps` picks those points with the functions and
+  the batches the two phases use, from stamps the recompute scroll read behind a
+  drained barrier. Why the batches: without `moduleLines` a file's line count is
+  only as complete as its batch, so a decision per whole file keeps a stamp the
+  chunk phase then writes an overlay beside (bd tea-rags-mcp-pb435).
 
 ## Mechanics
 

@@ -94,9 +94,9 @@ export type RecomputeScopePointFilter = {
 };
 
 /**
- * {@link recomputeScopeCoversPath} as a Qdrant point filter, for the reads and
- * writes the recompute narrows server-side (its scroll and its skip-stamp
- * retirement). An EMPTY language list means "no restriction" — `match:
+ * {@link recomputeScopeCoversPath} as a Qdrant point filter, for the scroll the
+ * recompute narrows server-side; everything it writes goes to points that scroll
+ * returned. An EMPTY language list means "no restriction" — `match:
  * { any: [] }` selects nothing in Qdrant, which would turn the run into a
  * silent no-op that still reports success. Handed-over paths join the language
  * condition as an OR branch, as text-indexed exact pairs (`anyOfOnTextIndexed`)

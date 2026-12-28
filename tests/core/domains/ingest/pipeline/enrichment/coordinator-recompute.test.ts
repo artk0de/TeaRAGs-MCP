@@ -3,6 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fixturePhysicalCollectionName } from "../../../../__helpers__/collection-identity.js";
 import { EnrichmentCoordinator } from "../../../../../../src/core/domains/ingest/pipeline/enrichment/coordinator.js";
 import type { EnrichmentProvider } from "../../../../../../src/core/domains/ingest/pipeline/enrichment/types.js";
+import {
+  PROJECT_ROOT,
+  seedStampedCollection,
+  STAMPED_COLLECTION,
+  stampedAs,
+} from "./__helpers__/stamped-collection.js";
 
 /**
  * A recompute is a full enrichment RUN, not a repair.
@@ -215,27 +221,42 @@ describe("EnrichmentCoordinator.recomputeEnrichments", () => {
     }
 
     it("deletes both levels' skippedAs of every selected provider — and only those — before any payload write", async () => {
-      const { qdrant, calls } = recordingQdrant();
-      const coordinator = new EnrichmentCoordinator(qdrant as never, [provider("git"), provider("codegraph.symbols")]);
+      const codegraph = { symbols: stampedAs("policy") };
+      const qdrant = await seedStampedCollection([
+        { id: "now-owed", relativePath: "src/a.ts", payload: { git: stampedAs("policy"), codegraph } },
+        { id: "still-declined", relativePath: "src/b.ts", payload: { git: stampedAs("policy"), codegraph } },
+      ]);
+      const git = provider("git", { shouldEnrich: ({ relPath }) => (relPath === "src/b.ts" ? "none" : "full") });
+      const coordinator = new EnrichmentCoordinator(qdrant as never, [git, provider("codegraph.symbols")]);
 
-      await coordinator.recomputeEnrichments(fixturePhysicalCollectionName("coll"), "/repo", ["git"]);
+      await coordinator.recomputeEnrichments(STAMPED_COLLECTION, PROJECT_ROOT, ["git"]);
 
-      const deletes = vi.mocked(qdrant.deletePayloadKeys as (...args: unknown[]) => Promise<void>).mock.calls;
-      expect(deletes).toHaveLength(1);
-      expect(deletes[0][0]).toBe("coll");
-      expect(deletes[0][1]).toEqual(["git.file.skippedAs", "git.chunk.skippedAs"]);
-      expect(calls[0]).toBe("deletePayloadKeys");
+      // Only what the policy enriches now loses its stamp, ahead of every other write.
+      expect(qdrant.writes.slice(0, 2)).toEqual([
+        { kind: "delete", key: "git.file.skippedAs", point: "now-owed" },
+        { kind: "delete", key: "git.chunk.skippedAs", point: "now-owed" },
+      ]);
+      expect(qdrant.writes.filter((w) => w.key.endsWith(".skippedAs"))).toHaveLength(2);
+      for (const level of ["file", "chunk"]) {
+        expect(await qdrant.level("now-owed", `git.${level}`)).not.toHaveProperty("skippedAs");
+        expect(await qdrant.level("still-declined", `git.${level}`)).toEqual({ skippedAs: "policy" });
+        expect(await qdrant.level("now-owed", `codegraph.symbols.${level}`)).toEqual({ skippedAs: "policy" });
+      }
     });
 
     it("scopes the retirement to the recompute's languages", async () => {
-      const { qdrant } = recordingQdrant();
+      const qdrant = await seedStampedCollection([
+        { id: "ruby", relativePath: "app/a.rb", payload: { language: "ruby", git: stampedAs("policy") } },
+        { id: "ts", relativePath: "src/a.ts", payload: { git: stampedAs("policy") } },
+      ]);
       const coordinator = new EnrichmentCoordinator(qdrant as never, [provider("git")]);
 
-      await coordinator.recomputeEnrichments(fixturePhysicalCollectionName("coll"), "/repo", ["git"], ["ruby"]);
+      await coordinator.recomputeEnrichments(STAMPED_COLLECTION, PROJECT_ROOT, ["git"], ["ruby"]);
 
-      const deletes = vi.mocked(qdrant.deletePayloadKeys as (...args: unknown[]) => Promise<void>).mock.calls;
-      expect(deletes).toHaveLength(1);
-      expect(JSON.stringify(deletes[0][2])).toContain('"language","match":{"any":["ruby"]}');
+      expect(await qdrant.level("ruby", "git.file")).not.toHaveProperty("skippedAs");
+      expect(await qdrant.level("ruby", "git.chunk")).not.toHaveProperty("skippedAs");
+      expect(await qdrant.level("ts", "git.file")).toEqual({ skippedAs: "policy" });
+      expect(qdrant.writes.filter((w) => w.point === "ts")).toEqual([]);
     });
 
     it("still rebuilds when the retirement fails — the stamps stay as they were", async () => {

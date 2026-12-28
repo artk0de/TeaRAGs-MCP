@@ -107,6 +107,34 @@ export interface ChunkPhaseMetrics {
  */
 export type BlobReaderFactory = (repoRoot: string) => Promise<BlobBatchReader> | BlobBatchReader;
 
+/**
+ * One stored batch as the chunk phase looks it up: path relative to `pathBase` →
+ * the batch's entries of that file. Shared with the recompute's skip-stamp
+ * retirement, which must ask the policy about the same entries.
+ */
+export function batchChunkMap(items: readonly ChunkItem[], pathBase: string): Map<string, ChunkLookupEntry[]> {
+  const map = new Map<string, ChunkLookupEntry[]>();
+  for (const item of items) {
+    const fp = item.chunk.metadata.filePath;
+    const rel = fp.startsWith(pathBase) ? fp.slice(pathBase.length + 1) : fp;
+    const arr = map.get(rel) ?? [];
+    const { symbolId, moduleLines, chunkType } = item.chunk.metadata;
+    arr.push({
+      chunkId: item.chunkId,
+      startLine: item.chunk.startLine,
+      endLine: item.chunk.endLine,
+      // The codegraph chunk-owner rule anchors on it (bd tea-rags-mcp-9i2ow).
+      ...(typeof symbolId === "string" ? { symbolId } : {}),
+      // The size-driven chunk decline reads it per FILE (bd tea-rags-mcp-2brzq).
+      ...(typeof moduleLines === "number" ? { moduleLines } : {}),
+      // The test-chunk decline reads it per ENTRY (bd tea-rags-mcp-52wk3.7).
+      ...(typeof chunkType === "string" ? { chunkType } : {}),
+    });
+    map.set(rel, arr);
+  }
+  return map;
+}
+
 export class ChunkPhase {
   private readonly states = new Map<string, ChunkPhaseState>();
   private readonly semaphore = new Semaphore(CHUNK_ENRICHMENT_CONCURRENCY);
@@ -250,7 +278,7 @@ export class ChunkPhase {
     // Suppress dispatch when the file-side stream/finalize already failed.
     if (state.prefetchFailed) return;
     const root = ctx.effectiveRoot ?? absolutePath;
-    const map = this.extractBatchChunkMap(items, root);
+    const map = batchChunkMap(items, root);
     // Settle the batch's chunk-level declines here, before either dispatch path
     // filters them out silently. Both do, so without this the run ends with
     // those points carrying neither terminal marker and the NEXT run's recovery
@@ -730,29 +758,6 @@ export class ChunkPhase {
           console.error(`[Enrichment:${ctx.key}] chunk skip-stamp write failed (${stamps.length} points):`, error);
         }),
     );
-  }
-
-  private extractBatchChunkMap(items: ChunkItem[], pathBase: string): Map<string, ChunkLookupEntry[]> {
-    const map = new Map<string, ChunkLookupEntry[]>();
-    for (const item of items) {
-      const fp = item.chunk.metadata.filePath;
-      const rel = fp.startsWith(pathBase) ? fp.slice(pathBase.length + 1) : fp;
-      const arr = map.get(rel) ?? [];
-      const { symbolId, moduleLines, chunkType } = item.chunk.metadata;
-      arr.push({
-        chunkId: item.chunkId,
-        startLine: item.chunk.startLine,
-        endLine: item.chunk.endLine,
-        // The codegraph chunk-owner rule anchors on it (bd tea-rags-mcp-9i2ow).
-        ...(typeof symbolId === "string" ? { symbolId } : {}),
-        // The size-driven chunk decline reads it per FILE (bd tea-rags-mcp-2brzq).
-        ...(typeof moduleLines === "number" ? { moduleLines } : {}),
-        // The test-chunk decline reads it per ENTRY (bd tea-rags-mcp-52wk3.7).
-        ...(typeof chunkType === "string" ? { chunkType } : {}),
-      });
-      map.set(rel, arr);
-    }
-    return map;
   }
 
   private filterByIgnore(

@@ -41,6 +41,7 @@ import { pipelineLog } from "../infra/debug-log/index.js";
 import type { ChunkItem } from "../infra/index.js";
 import { EnrichmentApplier, type EnrichmentApplyEvent } from "./applier.js";
 import { EnrichmentBackfiller } from "./backfiller.js";
+import type { BatchPayloadKeyDeleteOp } from "./batch-write.js";
 import { ChunkPhase, type BlobReaderFactory } from "./chunk-phase.js";
 import type { CodegraphPayloadHealRunner } from "./codegraph-payload-heal.js";
 import { CompletionRunner, type CodegraphStorageCompactionRunner } from "./completion-runner.js";
@@ -58,6 +59,7 @@ import {
   type RecomputeScopePointFilter,
   type RepairPassRecomputeDeferral,
 } from "./recompute-deferral.js";
+import { RecomputeSkipStamps } from "./recompute-skip-stamps.js";
 import type { DeferredChunkRecoveryHandoff, EnrichmentRecovery } from "./recovery.js";
 import {
   ALL_LANGUAGES,
@@ -100,6 +102,9 @@ const REPAIR_BATCH_FILES = 500;
  * write stops the pass after a few batches rather than after the corpus.
  */
 const REPAIR_BATCHES_IN_FLIGHT = 4;
+
+/** Points per waited skip-stamp delete: bounds one request's body and its server-side wait. */
+const SKIP_STAMP_RETIRE_BATCH_POINTS = 1_000;
 
 /** Runaway backstop for the recompute scroll — not a working cap. */
 const RECOMPUTE_SCROLL_HARD_CAP = 1_000_000;
@@ -1036,8 +1041,8 @@ export class EnrichmentCoordinator {
     languages?: readonly string[],
     /**
      * Paths outside `languages` the `--force-enrichments` sync leg left to this
-     * recompute (bd tea-rags-mcp-zdg3y) — the scroll, the skip-stamp
-     * retirement and the forced repair admit them by name, so no file is
+     * recompute (bd tea-rags-mcp-zdg3y) — the scroll (and so
+     * the skip-stamp retirement) and the forced repair admit them by name, so no file is
      * enriched by neither leg. Omitted on every other path, so its presence
      * also says the caller is that operation, which refreshes the statistics
      * itself afterwards: this run then fires no stats callback (bd
@@ -1071,9 +1076,14 @@ export class EnrichmentCoordinator {
     // rewrites their payload. Timed and reported because it is one blocking read
     // of the whole selected corpus, and a silent phase that long reads as a hang
     // (bd tea-rags-mcp-6aytq).
+    //
+    // Behind a barrier: the skip stamps read here decide which stamps the run
+    // retires, and a stamp still queued would be missed (bd tea-rags-mcp-pb435).
+    const barrier = await this.markerStore.awaitQueuedPayloadWrites(physicalCollectionName);
     const scrollStartedAt = Date.now();
     const scopeFilter = recomputeScopePointFilter(languages, handedOverRelPaths);
-    const stored = await this.scrollStoredChunks(physicalCollectionName, absolutePath, scopeFilter);
+    const skipStamps = new RecomputeSkipStamps(this.providersOf(matched));
+    const stored = await this.scrollStoredChunks(physicalCollectionName, absolutePath, scopeFilter, skipStamps);
     pipelineLog.enrichmentPhase("RECOMPUTE_SCROLL", {
       collection: physicalCollectionName,
       chunks: stored.items.length,
@@ -1083,7 +1093,14 @@ export class EnrichmentCoordinator {
       ...(handedOverRelPaths && handedOverRelPaths.size > 0 ? { handedOverPaths: handedOverRelPaths.size } : {}),
     });
 
-    await this.retireSkipStamps(physicalCollectionName, matched, scopeFilter);
+    // The file phase's batches, the same bounded size the live pipeline uses, so
+    // a whole-repo recompute cannot hand a provider one enormous dispatch.
+    const feedBatches = inBatches(stored.items, RECOMPUTE_BATCH_SIZE);
+    await this.retireSkipStamps(
+      physicalCollectionName,
+      skipStamps,
+      skipStamps.retirements(feedBatches, absolutePath, barrier.kind === "drained"),
+    );
 
     // The recompute's own writes to a provider's per-file store are ADDITIVE —
     // only the repair leg's diffing per-file write (`applyScopedRowDiff`)
@@ -1188,11 +1205,8 @@ export class EnrichmentCoordinator {
         statsRefreshDeferred: handedOverRelPaths !== undefined,
       }),
     );
-    // File phase, in the same bounded batches the live pipeline uses, so a
-    // whole-repo recompute cannot hand a provider one enormous dispatch.
-    for (let i = 0; i < stored.items.length; i += RECOMPUTE_BATCH_SIZE) {
-      this.onChunksStored(run, stored.items.slice(i, i + RECOMPUTE_BATCH_SIZE));
-    }
+    // File phase.
+    for (const batch of feedBatches) this.onChunksStored(run, batch);
     // Chunk phase, then the same completion sequence a normal run ends with —
     // which is what makes `finalizeSignals` (and codegraph's `cg_run_stats`
     // write) fire, and what fills the RunState metrics the CLI reports.
@@ -1201,39 +1215,59 @@ export class EnrichmentCoordinator {
   }
 
   /**
-   * Retire the selected providers' `skippedAs` stamps over the recompute's
-   * scope, before it rebuilds (bd tea-rags-mcp-ckfof).
+   * Retire the `skippedAs` stamps of the points this recompute will ENRICH,
+   * before it rebuilds (bd tea-rags-mcp-ckfof).
    *
-   * A stamp is the policy's decision under the configuration of the run that
-   * wrote it. The recompute re-asks the policy for every point it feeds, and
-   * re-stamps what the policy still declines (`applySkipStamps` replaces the
-   * level), but what the policy now ENRICHES gets an overlay through
-   * `set_payload` under `<provider>.<level>`, which merges — so after a
-   * loosening (`TRAJECTORY_GIT_CHUNK_MAX_FILE_LINES` raised, `excludeTests`
-   * off) every such point came out with the fresh overlay AND the old stamp,
-   * the two terminal markers the recovery filter treats as contradictory.
+   * An overlay is written through `set_payload` under `<provider>.<level>`, which
+   * merges — so after a loosening (`TRAJECTORY_GIT_CHUNK_MAX_FILE_LINES` raised,
+   * `excludeTests` off) a point stamped by an earlier run would keep the old
+   * stamp beside the fresh overlay, the two terminal markers the recovery filter
+   * treats as contradictory. A point the policy still declines is left alone:
+   * `applySkipStamps` replaces its level. {@link RecomputeSkipStamps} decides.
    *
-   * One filtered request, touching only points that carry a stamp. A crash
-   * between here and the re-stamp leaves those points with neither marker,
-   * which recovery picks up and re-decides — never a lie. A failed delete keeps
-   * the stamps as they were, the behaviour before this existed.
+   * The caller awaits this before it opens the run, so no overlay write can
+   * precede a retirement. Each batch is a waited delete, which bounds the queue;
+   * the barrier after the last one is what confirms them, because Qdrant ends a
+   * wait that ran out with a SUCCESSFUL `wait_timeout` (bd tea-rags-mcp-yf4je).
+   * A crash between here and
+   * the rebuild leaves those points with neither marker, which recovery picks up
+   * and re-decides — never a lie. A delete that failed, or that Qdrant never
+   * confirmed as applied, is logged as failed and the recompute goes on: the
+   * worst case is the old stamp left beside the overlay.
    */
   private async retireSkipStamps(
     physicalCollectionName: PhysicalCollectionName,
-    providerKeys: readonly string[],
-    scopeFilter: RecomputeScopePointFilter,
+    skipStamps: RecomputeSkipStamps,
+    retirements: readonly BatchPayloadKeyDeleteOp[],
   ): Promise<void> {
-    const keys = providerKeys.flatMap((key) => [`${key}.file.skippedAs`, `${key}.chunk.skippedAs`]);
-    const filter = {
-      ...scopeFilter,
-      should: keys.map((key) => ({ must_not: [{ is_empty: { key } }] })),
+    const startedAt = Date.now();
+    let retiredPoints = 0;
+    const report = (phase: string, extra: Record<string, unknown> = {}): void => {
+      pipelineLog.enrichmentPhase(phase, {
+        collection: physicalCollectionName,
+        stampedPoints: skipStamps.stampedPointCount,
+        retiredPoints,
+        durationMs: Date.now() - startedAt,
+        ...extra,
+      });
     };
     try {
-      await this.qdrant.deletePayloadKeys(physicalCollectionName, keys, filter);
+      for (const { keys, points } of retirements) {
+        for (const batch of inBatches(points, SKIP_STAMP_RETIRE_BATCH_POINTS)) {
+          await this.qdrant.batchDeletePayload(physicalCollectionName, [{ keys, points: batch }], { wait: true });
+          retiredPoints += batch.length;
+        }
+      }
+      if (retiredPoints > 0) {
+        const barrier = await this.markerStore.awaitQueuedPayloadWrites(physicalCollectionName);
+        if (barrier.kind !== "drained") {
+          report("RECOMPUTE_SKIP_STAMP_RETIRE_FAILED", { error: `not confirmed as applied: barrier ${barrier.kind}` });
+          return;
+        }
+      }
+      report("RECOMPUTE_SKIP_STAMP_RETIRE");
     } catch (error) {
-      pipelineLog.enrichmentPhase("RECOMPUTE_SKIP_STAMP_RETIRE_FAILED", {
-        collection: physicalCollectionName,
-        keys,
+      report("RECOMPUTE_SKIP_STAMP_RETIRE_FAILED", {
         error: error instanceof Error ? error.message : String(error),
       });
     }
@@ -1251,11 +1285,15 @@ export class EnrichmentCoordinator {
    * `metadata.filePath` is ABSOLUTE, matching what the chunk pipeline emits:
    * the file phase re-derives the repo-relative path against the provider's
    * effective root, so handing it an already-relative path yields `../…`.
+   *
+   * The skip stamps each point carries go into `skipStamps`, which names the
+   * payload keys it needs.
    */
   private async scrollStoredChunks(
     collectionName: string,
     absolutePath: string,
     scopeFilter: RecomputeScopePointFilter,
+    skipStamps: RecomputeSkipStamps,
   ): Promise<{ items: ChunkItem[]; chunkMap: Map<string, ChunkLookupEntry[]>; fileCount: number }> {
     const root = absolutePath.endsWith("/") ? absolutePath.slice(0, -1) : absolutePath;
     // Narrowing here rather than after the read is the point of the flag: a
@@ -1274,7 +1312,7 @@ export class EnrichmentCoordinator {
       // their line count (bd tea-rags-mcp-2brzq). `chunkType` is its test-chunk
       // input — without it a recompute re-attributes a test chunk inside a
       // production file to the enclosing symbol (bd tea-rags-mcp-52wk3.7).
-      ["relativePath", "startLine", "endLine", "symbolId", "moduleLines", "chunkType"],
+      ["relativePath", "startLine", "endLine", "symbolId", "moduleLines", "chunkType", ...skipStamps.payloadKeys],
     );
 
     const items: ChunkItem[] = [];
@@ -1285,6 +1323,7 @@ export class EnrichmentCoordinator {
       const startLine = typeof point.payload?.startLine === "number" ? point.payload.startLine : 0;
       const endLine = typeof point.payload?.endLine === "number" ? point.payload.endLine : 0;
       const chunkId = String(point.id);
+      skipStamps.record(chunkId, point.payload ?? {});
       // The chunker's symbolId is the codegraph chunk-owner rule's anchor (bd
       // tea-rags-mcp-9i2ow); a block chunk has none.
       const symbolIdField = typeof point.payload?.symbolId === "string" ? { symbolId: point.payload.symbolId } : {};
@@ -1893,4 +1932,10 @@ function subCollectionDocFilesOption(
   relPaths: readonly string[] | undefined,
 ): Pick<EnrichmentCollectionCompletionOptions, "subCollectionDocFiles"> {
   return relPaths ? { subCollectionDocFiles: relPaths } : {};
+}
+
+function inBatches<T>(items: readonly T[], size: number): T[][] {
+  const batches: T[][] = [];
+  for (let start = 0; start < items.length; start += size) batches.push(items.slice(start, start + size));
+  return batches;
 }
