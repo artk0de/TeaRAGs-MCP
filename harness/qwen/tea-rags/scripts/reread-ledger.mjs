@@ -29,6 +29,8 @@
 //                for a container header only — from ONE `tea-rags call find_symbol
 //                {symbols:[path], metaOnly}` cached per session; an outline without
 //                ranges for those lines keeps the generic nudge.
+//                Qwen Code: a grep_search sweep is capped, and a test / lint / build run piped into a
+//                filter saves its whole output to a file the PostToolUse note names.
 //   PostToolUse  Grep content / numbered shell grep hits in indexed, non-zone files
 //                (≤ 3, one outline call) → one note naming their enclosing ids as a
 //                literal find_symbol(symbols:[…]). Claude Code, Cursor and Qwen Code.
@@ -96,6 +98,33 @@ const MAX_NAMED_IDS = 8;
 const MAX_LISTED_IDS = 60;
 // Qwen Code's grep_search prints up to ~21k chars for a sweep; this many lines show where the hits sit.
 const QWEN_SWEEP_LIMIT = 40;
+// Commands whose output Qwen Code cuts with a filter and then runs again for the lines it lost.
+const RUN_TOOLS = new Set([
+  "vitest",
+  "jest",
+  "mocha",
+  "playwright",
+  "pytest",
+  "rspec",
+  "tsc",
+  "eslint",
+  "rubocop",
+  "mypy",
+  "ruff",
+]);
+const RUN_WRAPPERS = new Set(["npx", "bunx", "bundle", "poetry", "uv", "timeout", "npm", "pnpm", "yarn", "bun"]);
+const RUN_SUBCOMMANDS = new Map([
+  ["go", new Set(["test", "build", "vet"])],
+  ["cargo", new Set(["test", "build", "check", "clippy"])],
+  ["dotnet", new Set(["test", "build"])],
+  ["swift", new Set(["test", "build"])],
+  ["make", new Set(["test", "check", "lint", "build"])],
+  ["mvn", new Set(["test", "verify"])],
+  ["gradle", new Set(["test", "check", "build"])],
+  ["gradlew", new Set(["test", "check", "build"])],
+]);
+const RUN_SCRIPT = /^(run[-_]?)?(tests?|specs?|lint|type-?check|check|build)([-_:.].*)?$/;
+const OUTPUT_FILTERS = new Set(["tail", "head", "grep", "egrep", "rg", "sed", "awk", "wc", "sort", "cut"]);
 // find_symbol(contains:) takes 1–5 fixed strings of ≥ 3 chars (its tool schema).
 const MAX_CONTAINS_LITERALS = 5;
 // find_symbol returns a file of at most this many lines as full text (mirrors FULL_TEXT_MAX_LINES in
@@ -187,7 +216,7 @@ export function tokenizeShell(command) {
       } else if (c === "&" && command[i + 1] === ">") {
         tokens.push({ op: command[i + 2] === ">" ? ">>" : ">" });
         i += command[i + 2] === ">" ? 2 : 1;
-      } else tokens.push({ op: c === "|" ? "|" : ";" });
+      } else tokens.push({ op: c === "|" ? "|" : ";", at: i });
     } else if (c === ">" || c === "<") {
       if (word && /^\d+$/.test(word.word)) word = null; // `2>` names a descriptor, not a word
       flush();
@@ -1154,7 +1183,8 @@ export function handleHookEvent(
   const rawEvent = String(raw?.hook_event_name ?? "").toLowerCase();
   const event = harnessEvent(raw, harness);
   const lines = ledgerLines(event, { stateDir, harness, lineCount, indexedLookup, outlineLookup });
-  const updatedInput = harness === "qwen" ? cappedSweep(event, raw?.tool_input) : null;
+  const updatedInput =
+    harness === "qwen" ? (cappedSweep(event, raw?.tool_input) ?? savedRun(event, raw, stateDir)) : null;
   if (updatedInput) return { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput } };
   return harnessAnswer(harness, rawEvent, lines);
 }
@@ -1183,6 +1213,83 @@ function cutSweepText(input, response) {
   return input.limit === QWEN_SWEEP_LIMIT && /\[\d+ lines? truncated\]/.test(response?.content ?? "")
     ? `first ${QWEN_SWEEP_LIMIT} hits shown, every hit → the same search with limit:1000`
     : "";
+}
+
+/** Whether a stage is a test, lint, type-check or build run. */
+function isRunStage(stage) {
+  const words = commandWords(stage).map(({ word }) => word);
+  while (words.length > 1 && RUN_WRAPPERS.has(baseName(words[0]))) {
+    words.shift();
+    while (words.length && (/^-|^\d+[smh]?$/.test(words[0]) || words[0] === "run" || words[0] === "exec")) {
+      words.shift();
+    }
+    if (RUN_SCRIPT.test(words[0] ?? "")) return true;
+  }
+  const name = baseName(words[0] ?? "");
+  return (
+    RUN_TOOLS.has(name) ||
+    Boolean(RUN_SUBCOMMANDS.get(name)?.has(words[1])) ||
+    (/\.sh$/.test(name) && RUN_SCRIPT.test(name))
+  );
+}
+
+/** Offsets of the pipes that lead from a run into a filter; [] for a command this parser cannot place them in. */
+function filteredRunPipes(command) {
+  // A loop writes one file many times, a heredoc is text, and pipe-status readers would see the extra stage.
+  if (/<<|\|&|\b(for|while|until)\b|pipefail|pipestatus/i.test(command)) return [];
+  const pipes = [];
+  let stage = { words: [], redirects: [] };
+  let run = null; // the pipe offset after a run stage, until the next stage names its command
+  for (const token of tokenizeShell(command)) {
+    if ("word" in token) {
+      if (run !== null && !stage.words.length && OUTPUT_FILTERS.has(baseName(token.word))) pipes.push(run);
+      run = null;
+      stage.words.push(token);
+    } else if (token.op === ">" || token.op === ">>" || token.op === "<") stage.redirects.push(token);
+    else {
+      run = token.op === "|" && !stage.redirects.length && isRunStage(stage) ? token.at : null;
+      stage = { words: [], redirects: [] };
+    }
+  }
+  return pipes;
+}
+
+const SAVED_RUN = /tee '([^']*\/run-[0-9a-f]+\.log)'/g;
+
+/**
+ * The input of a Qwen Code shell call that pipes a run into a filter, with the whole output saved beside the pipe:
+ * `run | tail` → `run | (trap '' PIPE; tee <file> 2>/dev/null) | tail`. The trap keeps the file whole when
+ * `head` closes the pipe. Only in yolo mode: Qwen Code asks for permission after this hook, and the added
+ * command would cost the user a question.
+ */
+function savedRun(event, raw, stateDir) {
+  if (event?.hook_event_name !== "pretooluse" || event.tool_name !== "Bash" || raw.permission_mode !== "yolo") {
+    return null;
+  }
+  const input = parsedJson(raw.tool_input);
+  if (typeof input?.command !== "string" || !event.session_id) return null;
+  const pipes = filteredRunPipes(input.command);
+  const dir = join(stateDir, `reread-runs-${String(event.session_id).replace(/[^A-Za-z0-9_.-]/g, "_")}`);
+  if (!pipes.length || dir.includes("'")) return null;
+  mkdirSync(dir, { recursive: true });
+  let command = "";
+  let from = 0;
+  for (const at of pipes) {
+    const file = join(dir, `run-${hash(`${event.cwd}\n${at}\n${input.command}`).slice(0, 10)}.log`);
+    command += `${input.command.slice(from, at)}| (trap '' PIPE; tee '${file}' 2>/dev/null) `;
+    from = at;
+  }
+  return { ...input, command: command + input.command.slice(from) };
+}
+
+/** The files a rewritten run was saved to, when its filter cut lines; "" when everything was shown. */
+function savedRunText(input, response) {
+  const files = [...String(input.command ?? "").matchAll(SAVED_RUN)].map((match) => match[1]);
+  const saved = files.map((file) => ({ file, lines: fileLineCount(file) ?? 0 }));
+  const total = saved.reduce((sum, { lines }) => sum + lines, 0);
+  if (!total || total <= countLines(String(response?.stdout ?? ""))) return "";
+  const named = saved.map(({ file, lines }) => `${file} (${lines} lines)`).join(", ");
+  return `whole output of this run → ${named}: grep or tail that file for the lines cut here; run it again only after an edit`;
 }
 
 /** The ledger's lines for one Claude-shaped event (records and turn moves answer none). */
@@ -1214,7 +1321,8 @@ function ledgerLines(input, { stateDir, harness, lineCount, indexedLookup, outli
     // names the PreToolUse wire only), so the hit note ships to Claude Code and Cursor.
     if (harness === "codex" || !cwd || (tool !== "Grep" && tool !== "Bash")) return [];
     const note = grepHitNote(ledger, tool, toolInput, input.tool_response, cwd, outlineLookup, harness === "qwen");
-    const cut = harness === "qwen" && tool === "Grep" ? cutSweepText(toolInput, input.tool_response) : "";
+    const cutText = tool === "Grep" ? cutSweepText : savedRunText;
+    const cut = harness === "qwen" ? cutText(toolInput, input.tool_response) : "";
     return [note, cut && `tea-rags: ${cut}`].filter(Boolean);
   }
   if (event !== "pretooluse") return [];

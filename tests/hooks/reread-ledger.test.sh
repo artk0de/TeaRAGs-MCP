@@ -703,6 +703,39 @@ QCUT="$(qwen_grep 90 "$QG4")
 [50 lines truncated] ..."
 hrun qwen "$(qwen_ev PostToolUse qc3 grep_search '{"pattern":"shared.*[0-9]","path":"'"$REPO"'","limit":40}' "$(json_text "$QCUT")" "Found 90 matches (truncated)")"
 post_context 'first 40 hits' 'limit:'; note $? "qwen: a cut result says so and names the parameter that lifts the cap"
+# A test / lint / build run piped into a filter loses its other lines, and Qwen Code runs it again for them
+# (bd tea-rags-mcp-67dya): the hook saves the whole output beside the pipe and names the file when lines were cut.
+SUITE="$REPO/run-tests.sh"
+printf '#!/bin/sh\necho run >> "%s/suite-runs"\ni=0\nwhile [ $i -lt 3000 ]; do i=$((i+1)); echo "ok $i"; done\necho "not ok on stderr" >&2\nexit 1\n' "$REPO" > "$SUITE"; chmod +x "$SUITE"
+yolo() { jq -c '. + {permission_mode: "yolo"}'; }
+qsh() { hrun qwen "$(qwen_ev PreToolUse "$1" run_shell_command "$(bash_in "$2")" | yolo)"; }
+saved() { updated | jq -r '.command // empty'; }
+for c in './run-tests.sh 2>&1 | tail -5' 'cd sub && ../run-tests.sh 2>&1 | grep -E "ok 7$|x|y"' './run-tests.sh 2>&1 | head -3' 'npx tsc --noEmit | head -20; echo "exit $?"'; do
+  qsh qo1 "$c"
+  saved | grep -qF "tee '$STATE/"; note $? "qwen: the whole output is saved: $c"
+done
+qsh qo2 './run-tests.sh 2>&1 | head -3'; HEADCMD=$(saved)
+[ "$(cd "$REPO" && bash -c "$HEADCMD" 2>&1)" = "$(printf 'ok 1\nok 2\nok 3')" ]; note $? "qwen: the saved run prints what the asked command prints, nothing more"
+FULL=$(printf '%s' "$HEADCMD" | sed -n "s/.*tee '\([^']*\)'.*/\1/p")
+[ "$(grep -c '' "$FULL")" = 3001 ] && grep -qF 'not ok on stderr' "$FULL"; note $? "qwen: … and the file holds every line, though head closed the pipe"
+QOUT=$(printf 'Output: %s\nExecution Error: (none)\nExit Code: 0\nSignal: (none)' "$(printf 'ok 1\nok 2\nok 3')")
+hrun qwen "$(qwen_ev PostToolUse qo2 run_shell_command "$(bash_in "$HEADCMD")" "$(json_text "$QOUT")" "")"
+post_context "$FULL" '3001 lines' 'run it again only after an edit'; note $? "qwen: a cut run names its file and line count"
+qsh qo3 'npx vitest run a.test.ts 2>&1 | tail -4; npx eslint src | tail -4'
+[ "$(saved | grep -oF "tee '" | wc -l | tr -d ' ')" = 2 ] && [ "$(saved | grep -oE "run-[0-9a-f]+\.log" | sort -u | wc -l | tr -d ' ')" = 2 ]; note $? "qwen: two runs in one command → two files"
+printf 'ok 1\nok 2\nok 3\n' > "$FULL"
+hrun qwen "$(qwen_ev PostToolUse qo2 run_shell_command "$(bash_in "$HEADCMD")" "$(json_text "$QOUT")" "")"
+hquiet qwen; note $? "qwen: nothing was cut → silent"
+for c in 'npx vitest run a.test.ts' 'npx vitest run > out.txt 2>&1; tail out.txt' 'npx vitest run 2>&1 | tee log | tail -4' 'npx vitest run |& tail -4' \
+  'git log --oneline | head -5' 'cat a.ts | grep vitest' 'for i in 1 2; do npx vitest run | tail -4; done' 'set -o pipefail; npx vitest run | tail -4' \
+  'echo "npx vitest run | tail -4"' 'npx vitest run | node parse.js' "$(printf 'cat > x.sh <<EOF\nnpx vitest run | tail -4\nEOF')"; do
+  qsh qo4 "$c"; [ -z "$(updated)" ]; note $? "qwen: left as asked: $(printf '%s' "$c" | head -1)"
+done
+hrun qwen "$(qwen_ev PreToolUse qo5 run_shell_command "$(bash_in 'npx vitest run | tail -4' | jq -c '. + {timeout: 90000, description: "d"}')" | yolo)"
+[ "$(updated | jq -c '[.timeout,.description]')" = '[90000,"d"]' ]; note $? "qwen: the call's other arguments are kept"
+hrun qwen "$(qwen_ev PreToolUse qo5 run_shell_command "$(bash_in 'npx vitest run | tail -4')" | jq -c '. + {permission_mode: "default"}')"
+hquiet qwen; note $? "qwen: outside yolo mode left as asked (an added command would cost a permission question)"
+pre qo6 Bash "$(bash_in 'npx vitest run | tail -4')"; ! printf '%s' "$OUT" | grep -qF updatedInput; note $? "claude: a shell command is never rewritten"
 export FAKE_OUT='{"indexed":false}'
 unset FAKE_OUTLINE
 
