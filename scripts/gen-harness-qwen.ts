@@ -457,6 +457,7 @@ function renderQwenSkillPackages(root: string, teaRagsSkills: ReadonlySet<string
       description: "Recipe lookup before the first edit in a folder, broken recipes shown at the end of a turn",
       hooks: {
         PreToolUse: [hookEntry("^(edit|write_file|notebook_edit)$", gate("TeaRAGs Recipes: check the recipe lookup"))],
+        SessionStart: [hookEntry(undefined, gate("TeaRAGs Recipes: ask again after a compaction"))],
         PostToolUse: [hookEntry(RECIPE_ANSWER_TOOL_MATCHER, gate("TeaRAGs Recipes: remember the answer"))],
         Stop: [hookEntry(undefined, check)],
         SubagentStop: [hookEntry(undefined, check)],
@@ -510,7 +511,8 @@ them independently — there is no directory marketplace under \`harness/qwen/\`
 - \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
   \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`edit|write_file|notebook_edit\`) \`scripts/recipe-gate.mjs --harness qwen\` —
   \`permissionDecision: "deny"\` once per folder when the agent edits it without a \`find_recipe\` call; the repeated
-  edit passes; PostToolUse records the call and a \`review_changes\`; Stop and SubagentStop →
+  edit passes; SessionStart after a compaction or a clear asks about every folder once more; PostToolUse records the
+  call and a \`review_changes\`; Stop and SubagentStop →
   \`scripts/recipe-check.mjs\`: rows of the section \`recipeTriggers\` on the agent's own edits send it back once. Silent without a \`type: recipes\` collection. No MCP.
 
 ${core}

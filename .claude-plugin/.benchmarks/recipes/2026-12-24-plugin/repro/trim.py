@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Trim and scrub raw runs into ../runs. Personal strings come from the environment, never from this file.
-Usage: trim.py <raw runs dir>   (SCRUB="literal1,literal2" adds literals replaced by <redacted>)"""
+Usage: trim.py <raw runs dir> [target dir]   (SCRUB="literal1,literal2" adds literals replaced by <redacted>)"""
 import json, os, re, sys
 from pathlib import Path
 
-RAW, OUT = Path(sys.argv[1]), Path(__file__).resolve().parent.parent / "runs"
+RAW, OUT = Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).resolve().parent.parent / "runs"
 CAP = 1200
 EXTRA = [s for s in os.environ.get("SCRUB", "").split(",") if s]
 
@@ -43,6 +43,8 @@ for run in sorted(RAW.glob("delivery-*")):
             rows.append({"type": "init", "model": d.get("model"), "version": d.get("claude_code_version"),
                          "plugins": [(p["name"], p.get("version")) for p in d.get("plugins", []) if p["path"] != "builtin"],
                          "mcp": d.get("mcp_servers"), "skills": d.get("skills")})
+        elif t == "system" and d.get("subtype") == "compact_boundary":
+            rows.append({"type": "compact_boundary"})
         elif t in ("assistant", "user"):
             c = d["message"]["content"]
             for b in c if isinstance(c, list) else [{"type": "text", "text": c}]:

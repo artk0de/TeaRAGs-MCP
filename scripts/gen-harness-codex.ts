@@ -769,8 +769,8 @@ ${core}
   manifest \`skills\` only (no hooks, no MCP server).
 - \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
   \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`apply_patch\`, also sent through the shell) \`scripts/recipe-gate.mjs --harness codex\` —
-  exit 2 once per folder when the agent edits it without a \`find_recipe\` call; the repeated edit passes. PostToolUse
-  records the call and a \`review_changes\`; Stop and SubagentStop →
+  exit 2 once per folder when the agent edits it without a \`find_recipe\` call; the repeated edit passes. SessionStart
+  after a compaction or a clear asks about every folder once more; PostToolUse records the call and a \`review_changes\`; Stop and SubagentStop →
   \`scripts/recipe-check.mjs\`: rows of the section \`recipeTriggers\` on the agent's own edits send it back once. Silent without a \`type: recipes\` collection. Checked on
   codex-cli 0.179.0: the denied patch never reaches the disk and the reason reaches the model.
 
@@ -954,6 +954,7 @@ function renderCodexSkillPackages(root: string, teaRagsSkills: ReadonlySet<strin
             hooks: gate("TeaRAGs Recipes: check the recipe lookup"),
           },
         ],
+        SessionStart: [{ hooks: gate("TeaRAGs Recipes: ask again after a compaction") }],
         PostToolUse: [{ matcher: RECIPE_ANSWER_TOOL_MATCHER, hooks: gate("TeaRAGs Recipes: remember the answer") }],
         Stop: [{ hooks: check }],
         SubagentStop: [{ hooks: check }],

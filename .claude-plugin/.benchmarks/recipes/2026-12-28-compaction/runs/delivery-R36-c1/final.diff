@@ -1,0 +1,23 @@
+diff --git a/src/parking/fee.ts b/src/parking/fee.ts
+index 2a48d36..1bfb575 100644
+--- a/src/parking/fee.ts
++++ b/src/parking/fee.ts
+@@ -1,4 +1,7 @@
++import { TARIFF } from "./tariff.js";
++
+ export function feeFor(minutes: number): number {
++  if (minutes <= TARIFF.freeMinutes) return 0;
+   const hours = Math.ceil(minutes / 60);
+-  return hours * 150;
++  return Math.min(hours * TARIFF.perHour, TARIFF.maxFee);
+ }
+diff --git a/src/parking/tariff.ts b/src/parking/tariff.ts
+index c631e1c..e5eebe7 100644
+--- a/src/parking/tariff.ts
++++ b/src/parking/tariff.ts
+@@ -1,4 +1,5 @@
+ export const TARIFF = {
+   perHour: 150,
+   freeMinutes: 15,
++  maxFee: 1200,
+ } as const;

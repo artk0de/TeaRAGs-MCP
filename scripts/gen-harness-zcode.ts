@@ -465,6 +465,7 @@ function renderZcodeSkillPackages(root: string, teaRagsSkills: ReadonlySet<strin
         PreToolUse: [
           hookEntry("^(Edit|Write|MultiEdit|NotebookEdit)$", gate("TeaRAGs Recipes: check the recipe lookup")),
         ],
+        SessionStart: [hookEntry(undefined, gate("TeaRAGs Recipes: ask again after a compaction"))],
         PostToolUse: [hookEntry(RECIPE_ANSWER_TOOL_MATCHER, gate("TeaRAGs Recipes: remember the answer"))],
         Stop: [hookEntry(undefined, check)],
       },
@@ -520,7 +521,8 @@ directory, then install \`tea-rags\` (and \`dinopowers\`, \`tea-rags-setup\`, \`
 - \`tea-rags-recipes/\` — skills that write, collect and audit recipes (project rules for writing code, found through
   \`find_recipe\`), plus \`hooks/hooks.json\`: PreToolUse (\`Edit|Write|MultiEdit|NotebookEdit\`) \`scripts/recipe-gate.mjs --harness zcode\` —
   \`permissionDecision: "deny"\` once per folder when the agent edits it without a \`find_recipe\` call; the repeated
-  edit passes; PostToolUse records the call and a \`review_changes\`; Stop →
+  edit passes; SessionStart after a compaction or a clear asks about every folder once more; PostToolUse records the
+  call and a \`review_changes\`; Stop →
   \`scripts/recipe-check.mjs\`: rows of the section \`recipeTriggers\` on the agent's own edits send it back once. Silent without a \`type: recipes\` collection. No MCP.
 
 ${core}

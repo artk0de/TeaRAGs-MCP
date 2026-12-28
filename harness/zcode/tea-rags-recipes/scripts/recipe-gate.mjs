@@ -12,6 +12,9 @@
 //   kind of change    → `create` = the target does not exist yet (or this agent created it), else `edit`.
 //                       An answer with `appliedMode` withheld rules for the other kind, so it covers only
 //                       its own; the other kind in that folder is denied once more. Without it: both.
+//   context lost      → compacted or cleared: the rules read before are gone from the conversation, so every folder is
+//                       asked about once more. The files edited and created stay, as recipe-check.mjs reads them.
+//                       SessionStart `source` compact | clear; Cursor preCompact, as its sessionStart never says why.
 //   claude, zcode  PreToolUse Edit | Write | MultiEdit | NotebookEdit; deny = permissionDecision JSON
 //   qwen           PreToolUse edit | write_file | notebook_edit; the same JSON
 //   codex          PreToolUse apply_patch, paths from the patch text; deny = exit 2, reason on stderr.
@@ -136,10 +139,19 @@ function lookedUpPath(input, cwd) {
   return isFile ? dirname(target) : target;
 }
 
+/** Whether the event says that the conversation lost the text of the rules looked up so far. */
+const losesContext = (event, payload) =>
+  event === "precompact" || (event === "sessionstart" && ["compact", "clear"].includes(payload.source));
+
 /** Runs one hook event; returns the deny reason of an edit, else null. */
 function runGate(harness, payload) {
   const event = eventOf(payload);
   const state = agentStateOf(harness, payload);
+  if (state && losesContext(event, payload)) {
+    state.clear("covered");
+    state.clear("denied");
+    return null;
+  }
   const input = parsedJson(payload.tool_input);
   if (!state || !isObject(input)) return null;
   const cwd = text(payload.cwd) ?? text(payload.workspace_roots?.[0]);
@@ -176,7 +188,7 @@ function answer(harness, event, reason) {
         user_message: "tea-rags: no recipe looked up for this folder yet",
         agent_message: reason,
       });
-    } else printJson(event === "aftermcpexecution" ? {} : { permission: "allow" });
+    } else printJson(["aftermcpexecution", "precompact"].includes(event) ? {} : { permission: "allow" });
   } else if (reason && harness === "codex") {
     process.stderr.write(`${reason}\n`);
     process.exitCode = 2;

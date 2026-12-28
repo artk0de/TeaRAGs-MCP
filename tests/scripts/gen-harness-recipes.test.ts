@@ -71,7 +71,7 @@ describe.each([
     render: renderCodexHarness,
     manifest: ".codex-plugin/plugin.json",
     rootVar: "PLUGIN_ROOT",
-    events: { edit: "PreToolUse", lookup: "PostToolUse", stop: ["Stop", "SubagentStop"] },
+    events: { edit: "PreToolUse", lookup: "PostToolUse", contextLoss: "SessionStart", stop: ["Stop", "SubagentStop"] },
     edits: ["apply_patch", "Edit", "Write", "Bash", "shell", "exec_command"],
     mention: "$write-recipe",
     core: "$explore",
@@ -81,7 +81,7 @@ describe.each([
     render: renderCursorHarness,
     manifest: ".cursor-plugin/plugin.json",
     rootVar: "CURSOR_PLUGIN_ROOT",
-    events: { edit: "preToolUse", lookup: "afterMCPExecution", stop: ["stop"] },
+    events: { edit: "preToolUse", lookup: "afterMCPExecution", contextLoss: "preCompact", stop: ["stop"] },
     edits: ["Write"],
     mention: "/write-recipe",
     core: "/explore",
@@ -92,7 +92,7 @@ describe.each([
     manifest: ".zcode-plugin/plugin.json",
     rootVar: "CLAUDE_PLUGIN_ROOT",
     // ZCode has no hook for the end of a subagent.
-    events: { edit: "PreToolUse", lookup: "PostToolUse", stop: ["Stop"] },
+    events: { edit: "PreToolUse", lookup: "PostToolUse", contextLoss: "SessionStart", stop: ["Stop"] },
     edits: CLAUDE_EDITS,
     mention: "tea-rags-recipes:write-recipe",
     core: "tea-rags:explore",
@@ -102,7 +102,7 @@ describe.each([
     render: renderQwenHarness,
     manifest: "qwen-extension.json",
     rootVar: "CLAUDE_PLUGIN_ROOT",
-    events: { edit: "PreToolUse", lookup: "PostToolUse", stop: ["Stop", "SubagentStop"] },
+    events: { edit: "PreToolUse", lookup: "PostToolUse", contextLoss: "SessionStart", stop: ["Stop", "SubagentStop"] },
     edits: ["edit", "write_file", "notebook_edit"],
     mention: "tea-rags-recipes:write-recipe",
     core: "tea-rags:explore",
@@ -135,10 +135,10 @@ describe.each([
     }
   });
 
-  it("wires the gate on edits and on the two tool results it reads, the check on the end of a turn, nothing else", () => {
+  it("wires the gate on edits, on the two tool results it reads and on a lost context, the check on the end of a turn, nothing else", () => {
     const hooks = hookCommands(rendered.get("tea-rags-recipes/hooks/hooks.json") ?? '{"hooks":{}}');
 
-    expect(Object.keys(hooks).sort()).toEqual([events.edit, events.lookup, ...events.stop].sort());
+    expect(Object.keys(hooks).sort()).toEqual([events.edit, events.lookup, events.contextLoss, ...events.stop].sort());
     for (const [event, entries] of Object.entries(hooks)) {
       const script = events.stop.includes(event) ? "recipe-check" : "recipe-gate";
       expect(entries).toHaveLength(1);
@@ -185,6 +185,16 @@ describe.each([
 
   it("names the package in the README", () => {
     expect(rendered.get("README.md")).toContain("`tea-rags-recipes/`");
+  });
+});
+
+describe("tea-rags-recipes for Claude Code", () => {
+  it("wires the gate on a session start, the event of a compacted or cleared context", () => {
+    const manifest = readFileSync(join(SOURCE, ".claude-plugin/plugin.json"), "utf8");
+
+    expect(hookCommands(manifest).SessionStart?.map(({ command }) => command)).toEqual([
+      `node "\${CLAUDE_PLUGIN_ROOT}/scripts/recipe-gate.mjs" --harness claude`,
+    ]);
   });
 });
 
