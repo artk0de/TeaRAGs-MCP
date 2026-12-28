@@ -1320,10 +1320,13 @@ export class IndexingOps {
     await this.refreshStatsOf(async () => target.collectionName);
   }
 
-  private async refreshStatsOf(collectionOf: () => Promise<string>): Promise<void> {
+  private async refreshStatsOf(
+    collectionOf: () => Promise<string>,
+    options?: { keepRecordedFieldKeys?: boolean },
+  ): Promise<void> {
     if (!this.statsCache || !this.allPayloadSignals) return;
     try {
-      await this.refreshStatsByCollection(await collectionOf());
+      await this.refreshStatsByCollection(await collectionOf(), options);
     } catch (error) {
       console.error("[StatsCache] Failed to refresh collection stats:", error);
     }
@@ -1337,8 +1340,12 @@ export class IndexingOps {
    * before writing the cache. Without this translation, callbacks fired with a
    * target write to `<target>.stats.json` — a file `get_index_metrics` never
    * reads, since it always loads `<alias>.stats.json`.
+   *
+   * The refresh records the current payload field keys, which is what clears a
+   * schema-drift report. `keepRecordedFieldKeys` keeps the recorded ones, for a
+   * refresh after a run that failed to write those fields.
    */
-  async refreshStatsByCollection(collectionName: string): Promise<void> {
+  async refreshStatsByCollection(collectionName: string, options?: { keepRecordedFieldKeys?: boolean }): Promise<void> {
     if (!this.statsCache || !this.allPayloadSignals) return;
     try {
       const points = await scrollAllPoints(this.qdrant, collectionName);
@@ -1351,8 +1358,10 @@ export class IndexingOps {
       );
       const scoreBackground = await this.measureScoreBackground(collectionName);
       if (scoreBackground) stats.scoreBackground = scoreBackground;
-      const payloadFieldKeys = payloadFieldKeysOf(this.allPayloadSignals);
       const cacheKey = await this.resolveAliasForCache(collectionName);
+      const payloadFieldKeys = options?.keepRecordedFieldKeys
+        ? this.statsCache.load(cacheKey)?.payloadFieldKeys
+        : payloadFieldKeysOf(this.allPayloadSignals);
       if (this.recipeStatsBuilder) {
         Object.assign(
           stats,
@@ -1851,7 +1860,10 @@ export class IndexingOps {
    *    and its failure aborts the run rather than degrading it.
    * 3. **Recompute, then stats.** Percentiles and label maps are computed over
    *    the payload, so they are refreshed regardless of which providers were
-   *    selected — a partial recompute still moves the distributions.
+   *    selected — a partial recompute still moves the distributions. The runs of
+   *    both legs fire no stats callback of their own (bd tea-rags-mcp-pb435), so
+   *    this refresh is owed on every way out, a failed leg included, and only
+   *    after every completion the legs started has settled.
    */
   private async recomputeEnrichments(
     target: IndexRunTarget,
@@ -1940,23 +1952,35 @@ export class IndexingOps {
     // details, including why skipping the collection completion here loses
     // nothing if the recompute throws.
     const handedOverRelPaths = new Set<string>();
-    const changeStats = await this.reindex.reindexChanges(path, progressCallback, {
-      ...(await this.syncChunkingOverrides(aliasCollectionName)),
-      recomputeDeferral: { selectors, languages: languages ?? [], handedOverRelPaths },
-      ...(collectionRun ? { collectionRun } : {}),
-    });
-    // A seed a dead process left pending (bd tea-rags-mcp-k8gac): its stamp is
-    // paid now, ahead of the recompute's own — see `payPendingSeedStamp`.
-    const pendingSeed = await this.payPendingSeedStamp(aliasCollectionName);
-    const startedAt = Date.now();
-    const enrichmentMetrics = await this.enrichment.recomputeEnrichments(
-      physicalCollectionName,
-      absolutePath,
-      selectors,
-      languages,
-      handedOverRelPaths,
-    );
-    const enrichmentDurationMs = Date.now() - startedAt;
+    let changeStats: ChangeStats;
+    let pendingSeed: WorktreeSeedPending | undefined;
+    let enrichmentMetrics: IndexStats["enrichmentMetrics"];
+    let enrichmentDurationMs: number;
+    try {
+      changeStats = await this.reindex.reindexChanges(path, progressCallback, {
+        ...(await this.syncChunkingOverrides(aliasCollectionName)),
+        recomputeDeferral: { selectors, languages: languages ?? [], handedOverRelPaths },
+        ...(collectionRun ? { collectionRun } : {}),
+      });
+      // A seed a dead process left pending (bd tea-rags-mcp-k8gac): its stamp is
+      // paid now, ahead of the recompute's own — see `payPendingSeedStamp`.
+      pendingSeed = await this.payPendingSeedStamp(aliasCollectionName);
+      const startedAt = Date.now();
+      enrichmentMetrics = await this.enrichment.recomputeEnrichments(
+        physicalCollectionName,
+        absolutePath,
+        selectors,
+        languages,
+        handedOverRelPaths,
+      );
+      enrichmentDurationMs = Date.now() - startedAt;
+    } catch (error) {
+      await this.enrichment.whenCompletionsSettled(physicalCollectionName);
+      // The recompute is what would have written the missing fields, so the
+      // statistics move and the recorded field keys stay: the drift is still there.
+      await this.refreshStatsOf(async () => aliasCollectionName, { keepRecordedFieldKeys: true });
+      throw error;
+    }
     await this.refreshRunStats(target);
     // The recompute rebuilt EDGES for every point of the selected languages and
     // nothing else — point ids never moved — so only the two edge axes may

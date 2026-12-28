@@ -68,7 +68,7 @@ The file of a `recipes` collection may also hold that collection's [similarity t
 
 **Lifecycle:**
 
-1. Computed by `IndexingOps#refreshStatsByCollection` at the end of every index run, a run that found no changes included, and again when enrichment completes
+1. Computed by `IndexingOps#refreshStatsByCollection` at the end of every index run, a run that found no changes included, and again when enrichment completes; a `--force-enrichments` run computes them once, after the recompute, even when the recompute fails
 2. Persisted to `~/.tea-rags/snapshots/{collection}.stats.json`, one file per collection
 3. Loaded into memory by the server on the first search, and reloaded once another process rewrites the file
 4. Backfilled at search time only when a signal needs a percentile the file does not carry yet

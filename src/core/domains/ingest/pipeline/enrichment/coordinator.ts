@@ -191,6 +191,8 @@ interface RunState {
    * claim for the map it actually forwards.
    */
   contentHashesComplete: boolean;
+  /** The spec's `statsRefreshDeferred`: this run leaves the statistics refresh to its operation. */
+  statsRefreshDeferred: boolean;
   /**
    * Settles when this run's completion finishes — executor release and daemon
    * release included — and never rejects (bd tea-rags-mcp-71n0p / u3e77). Set
@@ -311,7 +313,8 @@ export class EnrichmentCoordinator {
    * after ChunkPhase streaming + initial chunk enrichment settles, and after
    * CompletionRunner's backfill when it produced overlays. Receives the
    * collectionName; errors are caught and logged, and listeners must be
-   * idempotent. Bound to the current run's chunkPhase on assignment and re-bound
+   * idempotent. A run whose spec sets `statsRefreshDeferred` never fires it.
+   * Bound to the current run's chunkPhase on assignment and re-bound
    * by every `beginRun`; the first fire still awaits ChunkPhase's streaming work.
    */
   private _onChunkEnrichmentComplete?: (collectionName: string) => Promise<void>;
@@ -320,7 +323,7 @@ export class EnrichmentCoordinator {
   }
   set onChunkEnrichmentComplete(cb: ((collectionName: string) => Promise<void>) | undefined) {
     this._onChunkEnrichmentComplete = cb;
-    if (cb && this.currentRun) this.currentRun.chunkPhase.setOnComplete(cb);
+    if (cb && this.currentRun && !this.currentRun.statsRefreshDeferred) this.currentRun.chunkPhase.setOnComplete(cb);
   }
 
   /** All provider keys managed by this coordinator. */
@@ -850,12 +853,15 @@ export class EnrichmentCoordinator {
     deferredChunkHandoff?: DeferredChunkRecoveryHandoff,
     /** Open the run on these providers only — see `EnrichmentRunSpec.onlyProviderKeys` (bd tea-rags-mcp-b4drg). */
     onlyProviderKeys?: readonly string[],
+    /** See `EnrichmentRunSpec.statsRefreshDeferred` (bd tea-rags-mcp-pb435). */
+    statsRefreshDeferred?: boolean,
   ): Promise<EnrichmentMetrics> {
     const run = this.beginRun(
       finalizeOnlyRunSpec({
         absolutePath,
         collection: physicalCollectionName,
         ...(onlyProviderKeys ? { onlyProviderKeys } : {}),
+        ...(statsRefreshDeferred ? { statsRefreshDeferred } : {}),
       }),
     );
     if (deferredChunkHandoff) this.seedDeferredChunks(run, deferredChunkHandoff);
@@ -1032,13 +1038,13 @@ export class EnrichmentCoordinator {
      * Paths outside `languages` the `--force-enrichments` sync leg left to this
      * recompute (bd tea-rags-mcp-zdg3y) — the scroll, the skip-stamp
      * retirement and the forced repair admit them by name, so no file is
-     * enriched by neither leg. Omitted on every other path.
+     * enriched by neither leg. Omitted on every other path, so its presence
+     * also says the caller is that operation, which refreshes the statistics
+     * itself afterwards: this run then fires no stats callback (bd
+     * tea-rags-mcp-pb435).
      */
     handedOverRelPaths?: ReadonlySet<string>,
   ): Promise<EnrichmentMetrics> {
-    const { matched } = selectProviderKeys(this.providerKeys, selectors);
-    if (matched.length === 0) return EMPTY_METRICS;
-
     // Neither read the chunk set nor open this run while the previous run is
     // still completing (bd tea-rags-mcp-71n0p / u3e77) — on `--force-enrichments`,
     // the sync leg's. Its release would evict the worker-side provider state this
@@ -1054,6 +1060,12 @@ export class EnrichmentCoordinator {
         durationMs: Date.now() - waitStartedAt,
       });
     }
+
+    // Only now, past the wait: the sync leg fires no stats callback, so its
+    // caller refreshes on this return and must read the leg's settled payload
+    // (bd tea-rags-mcp-pb435).
+    const { matched } = selectProviderKeys(this.providerKeys, selectors);
+    if (matched.length === 0) return EMPTY_METRICS;
 
     // Re-derive the chunk set from the index: the points are stored, this pass
     // rewrites their payload. Timed and reported because it is one blocking read
@@ -1173,6 +1185,7 @@ export class EnrichmentCoordinator {
         runRelPaths: [...stored.chunkMap.keys()],
         storeReadFailedProviderKeys,
         failedProviderErrors,
+        statsRefreshDeferred: handedOverRelPaths !== undefined,
       }),
     );
     // File phase, in the same bounded batches the live pipeline uses, so a
@@ -1347,7 +1360,7 @@ export class EnrichmentCoordinator {
       this.maybeHeartbeat(collectionName, runState);
     };
 
-    if (this._onChunkEnrichmentComplete) {
+    if (this._onChunkEnrichmentComplete && !runState.statsRefreshDeferred) {
       runState.chunkPhase.setOnComplete(this._onChunkEnrichmentComplete);
     }
 
@@ -1725,6 +1738,11 @@ export class EnrichmentCoordinator {
       run.resolveDone(metrics);
       return metrics;
     } catch (error) {
+      // A completion that throws before its own chunk drain leaves chunk writes
+      // in flight. The stats callback used to wait for them; a run that fires
+      // none must settle them here, or the operation's refresh reads too early
+      // (bd tea-rags-mcp-pb435).
+      if (run.statsRefreshDeferred) await run.chunkPhase.drain();
       run.rejectDone(error);
       throw error;
     } finally {
@@ -1797,6 +1815,7 @@ export class EnrichmentCoordinator {
       crossPass: spec.crossPass,
       languages: spec.scope.languages,
       runCoverage: runCoverageOf(spec.scope),
+      statsRefreshDeferred: spec.statsRefreshDeferred ?? false,
       contentHashesComplete: this.runContentHashesComplete,
       ...subCollectionDocFilesOption(this.subCollectionDocFilesByRoot.get(spec.absolutePath)),
       grandFileCount: spec.fileCount,

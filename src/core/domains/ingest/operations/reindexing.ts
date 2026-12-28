@@ -84,6 +84,13 @@ interface ReindexContext {
    * recompute that follows it (bd tea-rags-mcp-b4drg).
    */
   runProviderKeys?: readonly string[];
+  /**
+   * This run is a `--force-enrichments` sync leg: the operation refreshes the
+   * statistics after its recompute, so the run fires no stats callback (bd
+   * tea-rags-mcp-pb435). Follows the deferral's presence, not which providers it
+   * kept — a leg whose providers all declined is refreshed after just the same.
+   */
+  statsRefreshDeferred?: boolean;
 }
 
 export class ReindexPipeline extends BaseIndexingPipeline {
@@ -168,6 +175,7 @@ export class ReindexPipeline extends BaseIndexingPipeline {
         progressCallback,
       );
       const recomputeDeferral = overrides?.recomputeDeferral;
+      if (recomputeDeferral) ctx.statsRefreshDeferred = true;
       const deferredProviderKeys = recomputeDeferral
         ? this.enrichment.resolveRecomputeDeferredProviderKeys(recomputeDeferral, [
             ...changes.added,
@@ -680,6 +688,7 @@ export class ReindexPipeline extends BaseIndexingPipeline {
       changedFileCount,
       undefined,
       ctx.runProviderKeys,
+      ctx.statsRefreshDeferred,
     );
     // `initProcessing` just ran `beginRun`. Seed the recovery handoff into that
     // run before any batch or its completion reads the deferred chunk map; the
@@ -883,12 +892,17 @@ export class ReindexPipeline extends BaseIndexingPipeline {
       collection: ctx.targetCollection,
     });
     try {
-      stats.enrichmentMetrics = await this.enrichment.runFinalizeOnly(
-        ctx.absolutePath,
-        ctx.targetCollection,
-        deferredChunkHandoff,
-        ...runProviderKeysArg(ctx),
-      );
+      // Only a `--force-enrichments` sync leg narrows the run or defers its
+      // statistics refresh; every other path calls exactly as it always did.
+      stats.enrichmentMetrics = ctx.statsRefreshDeferred
+        ? await this.enrichment.runFinalizeOnly(
+            ctx.absolutePath,
+            ctx.targetCollection,
+            deferredChunkHandoff,
+            ctx.runProviderKeys,
+            true,
+          )
+        : await this.enrichment.runFinalizeOnly(ctx.absolutePath, ctx.targetCollection, deferredChunkHandoff);
       stats.enrichmentStatus = "completed";
       return true;
     } catch (error) {

@@ -86,7 +86,10 @@
   tea-rags-mcp-fxio5). Why: nearly every real change set carries a doc or config
   file, and the old all-or-nothing decline reinstated the whole double pass on
   taxdome for 11 changed `.md` files. Only `IndexingOps#recomputeEnrichments`
-  passes `recomputeDeferral`.
+  passes `recomputeDeferral`. Its presence also silences the statistics callback
+  of the leg's run (`statsRefreshDeferred` in its `EnrichmentRunSpec`, bd
+  tea-rags-mcp-pb435), so that operation owes one refresh on every way out, a
+  throw included, after the runs it started settled.
   `tests/core/domains/ingest/operations/collection-completion-paths.test.ts`
   pins one case per path;
   `tests/core/domains/ingest/operations/force-enrichments-sync-leg-deferral.test.ts`
