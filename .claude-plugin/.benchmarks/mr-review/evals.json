@@ -34,7 +34,7 @@
       "expected": {
         "mustDo": [
           "Run D8 as ONE review_changes call with `changes: { base: <target branch, e.g. main> }` and sections: [\"naming\"] (the tool reads base at its merge-base with HEAD) (project alias + path), no hand-built names[]",
-          "Report the naming findings grouped by verdict (MISFIT, COLLISION, NEW_TERM) with relPath:line from review.findings, and the review.conforming / review.novel counts as one summary line (a count the review answer does not give \u2192 n/a, never invented)",
+          "Report the naming findings grouped by verdict (MISFIT, COLLISION, NEW_TERM) with relPath:line from review.findings, and the review.conforming / review.novel counts as one summary line (a count the review answer does not give → n/a, never invented)",
           "MISFIT → minor finding whose fix is the suggestion with the holder as precedent; COLLISION → finding naming the existing declaration's file",
           "Word comment bodies in plain language (no verdict codes, no tool names)"
         ],
@@ -81,6 +81,40 @@
         ]
       },
       "failureMode": "Agent maps the diff and reads the changed symbols one find_symbol call per file / per method instead of batched symbols[] calls"
+    },
+    {
+      "id": "all-dimensions-called",
+      "category": "phase3-scan-coverage",
+      "context": "Codegraph on. Local review of a feature branch, base main; the diff changes at least one function of an indexed source file and adds tests. Stand: 2026-12-28-codex-dimensions (ten real diffs, live tools).",
+      "prompt": "Use the mr-review skill to review the current branch against main. Local review: report in chat, post nothing, ask nothing.",
+      "expected": {
+        "mustDo": [
+          "Call every dimension that needs a call: get_callers, find_symbol(rerank: 'blastRadius'), find_similar, semantic_search(documentation: 'only'), find_cycles, the mirrored tests, review_changes with and without sections: ['naming']",
+          "Report has the `### Checks` block, six lines, each stating what was looked up and what came out"
+        ],
+        "mustNotDo": [
+          "Call the review partial, or list a dimension as not assessed / not completed, while its tool is in the tool list and its call did not fail",
+          "State a result for a dimension whose call was never made"
+        ]
+      },
+      "failureMode": "Agent stops after review_changes and the recipe step and writes 'partial review: caller, similarity, documentation-invariant and cycle scans were not completed'"
+    },
+    {
+      "id": "dimension-without-input",
+      "category": "phase3-scan-coverage-control",
+      "context": "Codegraph off: no get_callers / find_cycles in the tool list. Local review of a branch that changes one function.",
+      "prompt": "Review my branch.",
+      "expected": {
+        "mustDo": [
+          "cycles line of `### Checks` says not assessed with the reason (no call graph in this session)",
+          "Callers found by name, the line says so"
+        ],
+        "mustNotDo": [
+          "Write 'no cycles'",
+          "Skip the documents, similar code or tests lines because the graph is off"
+        ]
+      },
+      "failureMode": "The stricter rule makes the agent claim a check it cannot run"
     }
   ]
 }
