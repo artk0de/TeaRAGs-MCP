@@ -77,9 +77,14 @@ describe("findTriggerPatternDefect", () => {
     for (const regex of worst) {
       expect(findTriggerPatternDefect(regex)).toBeUndefined();
       const matches = recipeTriggerMatcher({ regex });
-      const cpuBefore = process.threadCpuUsage();
-      expect(matches(line)).toBe(false);
-      expect(process.threadCpuUsage(cpuBefore).user / 1000).toBeLessThan(WORST_LINE_CPU_MS);
+      // The cheapest of three: a pause of the shared worker thread is charged to
+      // whichever attempt it hits, while a costly pattern is costly every time.
+      const attemptsCpuMs = [1, 2, 3].map(() => {
+        const cpuBefore = process.threadCpuUsage();
+        expect(matches(line)).toBe(false);
+        return process.threadCpuUsage(cpuBefore).user / 1000;
+      });
+      expect(Math.min(...attemptsCpuMs)).toBeLessThan(WORST_LINE_CPU_MS);
     }
   });
 });
