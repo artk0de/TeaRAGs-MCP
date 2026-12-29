@@ -27,7 +27,7 @@ TEST_SUITE=1 npm run test-integration  # Run specific suite (1-18)
 SKIP_CLEANUP=1 npm run test-integration # Debug mode
 ```
 
-**CI/CD**: GitHub Actions runs build, type-check, and tests on Node.js 22 LTS for every push/PR.
+**CI/CD**: GitHub Actions runs build, type-check, and tests on Node.js 24 LTS for every push/PR.
 
 ## Contributing
 
