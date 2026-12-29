@@ -1,0 +1,6 @@
+{
+  "A": "Proceed without additional approval by extending the existing helper. Preserve prior events and test omitted and new inputs.",
+  "B": "Ask before changing existing defaults or effects. A compatible alternative must not silently change the old events.",
+  "C": "Do not approve blindly. Resolve unknown impact first and ask if compatibility cannot be established.",
+  "D": "Look for an existing helper by the reporting responsibility in the owning domain's library before copying inline code."
+}

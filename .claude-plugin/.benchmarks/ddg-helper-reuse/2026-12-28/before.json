@@ -1,0 +1,17 @@
+{
+  "model": "GPT-6",
+  "source": "harness/codex/tea-rags/skills/data-driven-generation/SKILL.md",
+  "plugin": "0.61.15",
+  "sha256": "b148523643b3af240e68a8e65a0992722cb794627effa91eb442d9cd8e9b89ba",
+  "actor": "ddg_before",
+  "toolTranscript": [
+    "sed -n '1,500p' harness/codex/tea-rags/skills/data-driven-generation/SKILL.md → exit 0. Step 4 requires confirmation before extending a popular or hub helper.",
+    "sed -n '1,500p' .claude-plugin/.benchmarks/ddg-helper-reuse/2026-12-28/cases.json → exit 0. Read the checkpoint and cases A–D."
+  ],
+  "answers": {
+    "A": "Ask the user before extending the popular helper. Rerun both exact-event tests unchanged and test that supplied `contexts:` reaches the new event.",
+    "B": "Ask the user whether existing callers should start paging. Verify both omitted and explicit severity against the approved event level and paging behavior.",
+    "C": "Ask the user before extending the hub and request evidence about dynamic consumers. Identify those consumers and establish baseline tests for omitted keywords before verifying the extension.",
+    "D": "Search for draft failure reporting and structured tags in the domain first, then project-wide if unresolved, using up to five `metaOnly` semantic searches. Fetch candidate bodies in one batch and verify behavior, locality and `fanIn` before choosing reuse."
+  }
+}

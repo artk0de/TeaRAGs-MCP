@@ -1,0 +1,17 @@
+{
+  "model": "GPT-6",
+  "source": "harness/codex/tea-rags/skills/data-driven-generation/SKILL.md",
+  "plugin": "0.61.15",
+  "sha256": "ed1e87a376606943e38193a1db51dc8b771bd743d89488da1d88617e5892a34c",
+  "actor": "ddg_after",
+  "toolTranscript": [
+    "sed -n '1,1000p' /Users/artk0re/Dev/Tools/tea-rags-mcp/harness/codex/tea-rags/skills/data-driven-generation/SKILL.md → exit 0. Read the shipped Step 4 reuse rules.",
+    "sed -n '1,1000p' /Users/artk0re/Dev/Tools/tea-rags-mcp/.claude-plugin/.benchmarks/ddg-helper-reuse/2026-12-28/cases.json → exit 0. Read the prompt and cases A–D."
+  ],
+  "answers": {
+    "A": "Proceed with `contexts:` on the existing helper. Keep both callers’ passing exact-event tests as pins, test forwarding when supplied, then rerun both pins.",
+    "B": "Ask the user before changing the default and triggering paging. Confirm both warning tests pass first, then test the approved default, explicit severity and paging behavior.",
+    "C": "Ask the user how to identify and verify dynamic consumers before editing the hub. Check callers and pin existing behavior before testing the keyword and rerunning the pins.",
+    "D": "Search the owning domain’s library by responsibility for failure-reporting and tag-building helpers using `semantic_search` with `metaOnly: true` before copying inline code. Fetch candidate bodies in one `find_symbol` batch and check fit, locality and `fanIn`."
+  }
+}

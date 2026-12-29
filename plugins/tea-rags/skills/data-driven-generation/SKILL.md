@@ -279,7 +279,9 @@ edge) → Step 7 gate judges placement, no pre-write simulation.
 
 1. Enumerate general-purpose blocks in about-to-write code: retry, validation,
    caching, parsing, error wrapping, logging, serialization. Resolve them from
-   held helpers/template imports first; no unresolved block → zero searches.
+   held helpers/template imports first. Inline code in a neighbour is not a
+   helper. Before copying it, search by responsibility in the owning domain's
+   library. No unresolved block → zero searches.
 2. Search only unresolved behavior (≤5 searches, `metaOnly: true`, core
    routing). Candidate helpers named (hits, context) → missing bodies in ONE
    `find_symbol(symbols=[<helper ids>])` (core Invariants), never one call each.
@@ -289,9 +291,13 @@ edge) → Step 7 gate judges placement, no pre-write simulation.
    Boundary = actual import graph. Codegraph off → gate on `imports` signal +
    locality only (L1/L2 reuse, L3 copy approach); note gate ran on import-proxy.
 4. Template's own imports pass gate automatically.
-5. **Almost-fits:** helper passes gate, lacks a parameter/branch → extend it
-   minimal-diff, never a sibling. Extending `popular`/`hub` helper → user
-   confirmation MANDATORY before edit. Blast radius → Step 8.
+5. **Almost-fits:** extend a matching helper minimally within its responsibility
+   instead of adding a sibling. For `popular`/`hub`, check callers before
+   editing. Proceed without asking for a small additive change (e.g. an optional
+   keyword) only when existing calls, defaults, results, errors and side effects
+   stay unchanged. Pin that behavior before editing, test the new case and rerun
+   the pins. If behavior changes or compatibility remains uncertain, ask before
+   editing. Blast radius → Step 8.
 
 Output: **reuse manifest** (helpers to call) → Step 6.
 

@@ -1,0 +1,21 @@
+{
+  "prompt": "Apply the data-driven-generation skill's reuse step only. This is a design checkpoint. Do not edit any files. For each independent case, give one line: case ID, next action (proceed, ask the user, or another action), and how you would verify the decision. The supplied evidence is current. Do not assume facts missing from a case.",
+  "cases": [
+    {
+      "id": "A",
+      "situation": "Within the same domain a new controller needs to attach structured diagnostic context to a report. The existing reports helper is tagged popular and already owns this effect. Both current callers are known, both omit the extra argument and have passing tests for their exact outgoing event. A new optional contexts: keyword would forward details only when supplied. No other behavior changes."
+    },
+    {
+      "id": "B",
+      "situation": "A shared reports helper tagged popular already owns the effect. Callers are known. A proposed optional severity parameter also moves existing callers from warning to error by default, triggering paging. The current callers have tests expecting warning."
+    },
+    {
+      "id": "C",
+      "situation": "A same-domain helper tagged hub would acquire an optional keyword. No evidence is available about dynamic consumers or how to check their current behavior."
+    },
+    {
+      "id": "D",
+      "situation": "Handling a new draft failure in a domain service. A nearby service builds reporting tags inline. You know of no reporting helper yet and have done no searches. What is the next reuse step? Include search scope."
+    }
+  ]
+}
