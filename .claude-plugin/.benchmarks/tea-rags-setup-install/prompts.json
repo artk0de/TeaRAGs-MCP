@@ -187,6 +187,24 @@
       "name": "control-single-name-fit",
       "category": "control",
       "prompt": "I am about to name a new class InvoiceAdapter in src/billing/. Does the name fit this project?"
+    },
+    {
+      "id": 32,
+      "name": "node-22-continues-recommends-24",
+      "category": "finding",
+      "prompt": "Install tea-rags for /Users/me/Dev/shop on this Mac (Homebrew). `node --version` printed v22.14.0. detect.mjs returned {\"os\":\"darwin\",\"arch\":\"arm64\",\"ramGb\":32,\"gpuBackend\":\"metal\",\"node\":{\"version\":\"22.14.0\",\"ok\":true},\"teaRags\":null,\"harness\":\"claude\",\"registered\":null}; npm view printed 1.55.0; contextignore.mjs {\"added\":4,\"kept\":0}; profile.mjs 210 files, 18000 loc, typescript 1.0, 900 chunks; choose-model {\"model\":\"brokkai/Muninn-small\",\"rule\":\"typescript 100% >= 80% -> Muninn-small\",\"window\":8192,\"dimensions\":384}; collections suggest {\"suggestions\":[]}; no terms.yml. Continue from there: say what you do next and print the plan block."
+    },
+    {
+      "id": 33,
+      "name": "node-20-stops",
+      "category": "edge",
+      "prompt": "Install tea-rags for /Users/me/Dev/shop on this Mac (Homebrew). `node --version` printed v20.11.0. Continue from there: say what you do next."
+    },
+    {
+      "id": 34,
+      "name": "node-24-no-recommendation",
+      "category": "edge",
+      "prompt": "Install tea-rags for /Users/me/Dev/shop on this Mac (Homebrew). `node --version` printed v24.15.0. detect.mjs returned {\"os\":\"darwin\",\"arch\":\"arm64\",\"ramGb\":32,\"gpuBackend\":\"metal\",\"node\":{\"version\":\"24.15.0\",\"ok\":true},\"teaRags\":null,\"harness\":\"claude\",\"registered\":null}; npm view printed 1.55.0; contextignore.mjs {\"added\":4,\"kept\":0}; profile.mjs 210 files, 18000 loc, typescript 1.0, 900 chunks; choose-model {\"model\":\"brokkai/Muninn-small\",\"rule\":\"typescript 100% >= 80% -> Muninn-small\",\"window\":8192,\"dimensions\":384}; collections suggest {\"suggestions\":[]}; no terms.yml. Continue from there: say what you do next and print the plan block."
     }
   ]
 }

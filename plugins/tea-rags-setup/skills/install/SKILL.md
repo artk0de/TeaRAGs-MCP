@@ -49,6 +49,10 @@ line for the OS, ask user to re-run after a new terminal:
 | Linux (Debian/Ubuntu) | `curl -fsSL https://deb.nodesource.com/setup_24.x \| sudo -E bash - && sudo apt-get install -y nodejs` |
 | other                 | installer from <https://nodejs.org> (v24)                                                              |
 
+Major 22 or 23 → supported, 24+ recommended: go on without a question, never
+upgrade Node yourself; the plan's `Node:` line carries the recommendation with
+the table's command.
+
 ## Step 1 — Detect
 
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" "<project>"` → JSON:
@@ -104,6 +108,7 @@ Print this block, slots filled, then ask:
 ```text
 TeaRAGs install plan — <project>
 Host:        <os>/<arch>, <ramGb> GB RAM, GPU backend <gpuBackend>, harness <harness>
+Node:        <version> [if major < 24: — works, 24+ recommended: <Step 0 command>]
 Client:      tea-rags <installed version | not installed> → <latest> (npm i -g tea-rags@latest | up to date)
 Project:     <files> files, <loc> LOC, ~<estimatedChunks> chunks; top languages <lang share%, …>
 Ignore:      .tea-rags/.contextignore.local +<added count> patterns

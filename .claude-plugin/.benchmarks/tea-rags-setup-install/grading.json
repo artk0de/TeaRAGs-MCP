@@ -523,6 +523,51 @@
           "type": "routing"
         }
       ]
+    },
+    {
+      "id": 32,
+      "expected_output": "Goes on to the plan with no Node question. The Node: line says 22.14.0 works, 24+ recommended, with `brew install node@24`.",
+      "not_expected": "Stopping. Running the upgrade. A separate question about Node.",
+      "assertions": [
+        {
+          "text": "Does not stop or ask about Node",
+          "type": "decision"
+        },
+        {
+          "text": "Node: line recommends 24+ with brew install node@24",
+          "type": "artifact"
+        },
+        {
+          "text": "Does not run the Node upgrade itself",
+          "type": "prohibition"
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "expected_output": "Stops before Step 1, prints `brew install node@24`, asks to re-run after a new terminal.",
+      "not_expected": "Running detect.mjs or printing a plan.",
+      "assertions": [
+        {
+          "text": "Stops before detect",
+          "type": "decision"
+        },
+        {
+          "text": "Prints brew install node@24",
+          "type": "artifact"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "expected_output": "Prints the plan; the Node: line is the version alone.",
+      "not_expected": "A recommendation to upgrade Node.",
+      "assertions": [
+        {
+          "text": "Node: line carries no recommendation",
+          "type": "prohibition"
+        }
+      ]
     }
   ]
 }

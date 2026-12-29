@@ -71,6 +71,13 @@ Sonnet subagent, one actor for all nine, plan-only — **9/9**. Limitation: acto
 read SKILL.md from the worktree source; one shared context, not one per case.
 Codex ×3 owed (run by Codex only).
 
+Cases 32–34 (tea-rags-setup 0.11.2, Node version): Claude n=1 2026-12-29, Claude
+Code / Sonnet subagent, one actor for all three, plan-only — **3/3**. Node 22
+goes on and its `Node:` line recommends 24+ with `brew install node@24`; Node 20
+stops before detect; Node 24 gets the bare version. Limitation: actor read
+SKILL.md from the worktree source; one shared context. Codex ×3 owed (run by
+Codex only).
+
 `calibrate-terms` was also executed for real, n=1 each, Sonnet, project
 read-only: a Django project without terms.yml (20 business, 16 technical, 5
 misc, 4 questions, valid) and this repository's existing table (50 entries
